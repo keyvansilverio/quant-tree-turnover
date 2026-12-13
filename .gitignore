@@ -26,9 +26,9 @@ ENV/
 *.db-shm
 *.db-wal
 *.sqlite*
-data/
-logs/
-artifacts/
+/data/
+/logs/
+/artifacts/
 
 # Testing, linting & caches
 .pytest_cache/

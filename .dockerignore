@@ -6,9 +6,9 @@
 *.db
 *.db-shm
 *.db-wal
-data/
-logs/
-artifacts/
+/data/
+/logs/
+/artifacts/
 __pycache__/
 *.py[cod]
 *$py.class
