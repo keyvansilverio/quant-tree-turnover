@@ -196,3 +196,64 @@ type SummaryStats struct {
 	ModelBrier               *float64 `json:"model_brier"`
 	ModelECE                 *float64 `json:"model_ece"`
 }
+
+// RegimeTradeStat aggregates live trade count, win rate, and PnL per volatility regime.
+type RegimeTradeStat struct {
+	Regime     string  `json:"regime"`
+	Trades     int     `json:"trades"`
+	Settled    int     `json:"settled"`
+	Wins       int     `json:"wins"`
+	WinRate    float64 `json:"win_rate"`
+	TotalPnL   float64 `json:"total_pnl"`
+	AvgScore   float64 `json:"avg_score"`
+	Signals    int     `json:"signals"`
+}
+
+// CandlePoint represents one OHLC bar for Lightweight Charts CandlestickSeries.
+type CandlePoint struct {
+	Time  int64   `json:"time"`
+	Open  float64 `json:"open"`
+	High  float64 `json:"high"`
+	Low   float64 `json:"low"`
+	Close float64 `json:"close"`
+}
+
+// LinePoint represents one time/value point for LineSeries or AreaSeries.
+type LinePoint struct {
+	Time  int64   `json:"time"`
+	Value float64 `json:"value"`
+}
+
+// VolumePoint represents one histogram bar with directional color.
+type VolumePoint struct {
+	Time  int64   `json:"time"`
+	Value float64 `json:"value"`
+	Color string  `json:"color"`
+}
+
+// ChartMarker represents an execution marker on Lightweight Charts.
+type ChartMarker struct {
+	Time     int64  `json:"time"`
+	Position string `json:"position"`
+	Color    string `json:"color"`
+	Shape    string `json:"shape"`
+	Text     string `json:"text"`
+}
+
+// ChartSeriesPayload bundles primary + overlay + marker data for one chart tab.
+type ChartSeriesPayload struct {
+	Tab            string        `json:"tab"`
+	Candles        []CandlePoint `json:"candles"`
+	VWAP           []LinePoint   `json:"vwap"`
+	EMA20          []LinePoint   `json:"ema20"`
+	Volume         []VolumePoint `json:"volume"`
+	Markers        []ChartMarker `json:"markers"`
+	InitialCapital float64       `json:"initial_capital"`
+	LastPrice      float64       `json:"last_price"`
+	ChangePct      float64       `json:"change_pct"`
+	OpenVal        float64       `json:"open_val"`
+	HighVal        float64       `json:"high_val"`
+	LowVal         float64       `json:"low_val"`
+	VolumeSum      float64       `json:"volume_sum"`
+	SessionCurve   []LinePoint   `json:"session_curve"`
+}

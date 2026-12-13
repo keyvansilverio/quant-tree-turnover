@@ -7,237 +7,270 @@ import (
 )
 
 templ TopBarMeta(sum store.SummaryStats) {
-	<div id="topbar-meta" class="topbar-meta" sse-swap="topbar" hx-swap="outerHTML">
-		<span class="pill pill-live">
-			<span class="pulse-dot"></span>
-			LIVE SSE · 2s
-		</span>
-		<span class={ "pill", fmt.Sprintf("regime-%s", sum.ActiveRegime) }>
-			Regime: { sum.ActiveRegime }
-		</span>
-		<div class="cap-gauge">
-			<div class="cap-gauge-label mono">
-				<span>Free { fmtMoney(sum.FreeCapital) }</span>
-				<span>Locked { fmtMoney(sum.LockedCapital) } ({ fmtPct(sum.UtilizationPct) })</span>
-			</div>
-			<div class="cap-bar-track">
-				<div class="cap-bar-fill" style={ fmt.Sprintf("width:%s", capBarWidth(sum)) }></div>
-			</div>
-		</div>
-		<span class="pill mono">{ fmt.Sprintf("%.0f evals/hr", sum.EvalsPerHour) }</span>
-		<span class="pill mono">Brier { fmtOptFloat(sum.ModelBrier, 4) } · ECE { fmtOptFloat(sum.ModelECE, 4) }</span>
+	<div id="topbar-meta" class="cmd-right mono" sse-swap="topbar" hx-swap="outerHTML">
+		<span class="cmd-stat">CADENCE <strong class="accent">{ fmt.Sprintf("%.0f/hr", sum.EvalsPerHour) }</strong></span>
+		<span class="cmd-stat">TURNOVER <strong class="pos">{ fmt.Sprintf("%.2fx", sum.TurnoverMultiple) }</strong></span>
+		<span class="cmd-stat">BRIER <strong class="accent">{ fmtOptFloat(sum.ModelBrier, 4) }</strong></span>
+		<span class="cmd-stat">ECE <strong class="pos">{ fmtOptFloat(sum.ModelECE, 4) }</strong></span>
+		<span class={ "regime-tag", fmt.Sprintf("regime-%s", sum.ActiveRegime) }>{ sum.ActiveRegime }</span>
+		<span id="utc-clock" class="cmd-clock">UTC { fmtShortTime(sum.Timestamp) }</span>
 	</div>
 }
 
-templ KPIGrid(sum store.SummaryStats) {
-	<section id="kpi-grid" class="kpi-grid" sse-swap="kpis" hx-swap="outerHTML">
-		<div class="kpi-card">
-			<span class="kpi-label">Total Equity</span>
-			<span class="kpi-value mono">{ fmtMoney(sum.TotalEquity) }</span>
-			<span class="kpi-sub mono">Initial { fmtMoney(sum.InitialCapital) }</span>
+templ TickerStrip(sum store.SummaryStats, opps []store.OpportunityScore) {
+	<div id="ticker-strip" class="ticker-strip mono" sse-swap="ticker" hx-swap="outerHTML">
+		<div class="ticker-items">
+			for _, tk := range tickerAssets(opps) {
+				<span class="ticker-chip">
+					<span class="tk-sym">{ tk.Asset }</span>
+					<span class={ pnlClass(tk.BestScore) }>{ fmt.Sprintf("pUp %.1f%%", tk.ProbUpPct) }</span>
+					<span class={ "tk-score", pnlClass(tk.BestScore) }>{ fmt.Sprintf("Score %+.2f", tk.BestScore) }</span>
+				</span>
+			}
+			<span class="ticker-chip">
+				<span class="tk-sym">FREE</span>
+				<span class="pos">{ fmtMoney(sum.FreeCapital) }</span>
+			</span>
+			<span class="ticker-chip">
+				<span class="tk-sym">LOCKED</span>
+				<span class="accent">{ fmtMoney(sum.LockedCapital) }</span>
+			</span>
+			<span class="ticker-chip">
+				<span class="tk-sym">UTIL</span>
+				<span class="warn">{ fmtPct(sum.UtilizationPct) }</span>
+			</span>
 		</div>
-		<div class="kpi-card">
-			<span class="kpi-label">Realized PnL</span>
-			<span class={ "kpi-value mono", pnlClass(sum.RealizedPnL) }>{ fmtSignedMoney(sum.RealizedPnL) }</span>
-			<span class={ "kpi-sub mono", pnlClass(sum.RealizedPnL) }>{ fmt.Sprintf("%+.2f%%", returnPct(sum)) } return</span>
-		</div>
-		<div class="kpi-card">
-			<span class="kpi-label">Free / Locked Capital</span>
-			<span class="kpi-value mono accent">{ fmtMoney(sum.FreeCapital) }</span>
-			<span class="kpi-sub mono">Locked { fmtMoney(sum.LockedCapital) } ({ fmtPct(sum.UtilizationPct) })</span>
-		</div>
-		<div class="kpi-card">
-			<span class="kpi-label">Capital Turnover</span>
-			<span class="kpi-value mono accent">{ fmt.Sprintf("%.2fx", sum.TurnoverMultiple) }</span>
-			<span class="kpi-sub mono">Deployed { fmtMoney(sum.CumulativeVolumeDeployed) }</span>
-		</div>
-		<div class="kpi-card">
-			<span class="kpi-label">Win Rate (Settled)</span>
-			<span class="kpi-value mono">{ fmtRatioPct(sum.WinRate) }</span>
-			<span class="kpi-sub mono">{ fmt.Sprintf("%dW / %dL (%d settled)", sum.Wins, sum.Losses, sum.SettledTrades) }</span>
-		</div>
-		<div class="kpi-card">
-			<span class="kpi-label">Avg Trade PnL</span>
-			<span class={ "kpi-value mono", pnlClass(sum.AvgTradePnL) }>{ fmtSignedMoney(sum.AvgTradePnL) }</span>
-			<span class="kpi-sub mono">{ fmt.Sprintf("%d total trades", sum.TotalTrades) }</span>
-		</div>
-		<div class="kpi-card">
-			<span class="kpi-label">Open Positions</span>
-			<span class="kpi-value mono">{ fmt.Sprintf("%d", sum.OpenPositionsCount) }</span>
-			<span class="kpi-sub mono">Immediate settle-first reuse</span>
-		</div>
-		<div class="kpi-card">
-			<span class="kpi-label">Calibration (Brier / ECE)</span>
-			<span class="kpi-value mono">{ fmtOptFloat(sum.ModelBrier, 4) }</span>
-			<span class="kpi-sub mono">ECE { fmtOptFloat(sum.ModelECE, 4) } · { sum.ActiveRegime }</span>
-		</div>
-	</section>
+	</div>
 }
 
-templ OpportunitiesTable(opps []store.OpportunityScore) {
-	<div id="opportunities-body" class="table-wrap" sse-swap="opportunities" hx-swap="outerHTML">
+templ ChartOverlay(sum store.SummaryStats, latest *store.DecisionTraceRow) {
+	<div id="chart-overlay" class="chart-overlay" sse-swap="chartoverlay" hx-swap="outerHTML">
+		if latest != nil {
+			<div class="signal-toast mono">
+				if latest.SelectedSide != nil && *latest.SelectedSide == "DOWN" {
+					<span class="sig-pill sig-down">▼ QTT SIGNAL</span>
+				} else {
+					<span class="sig-pill sig-up">▲ QTT SIGNAL</span>
+				}
+				<span>
+					{ latest.MarketID } · pUp { fmtRatioPct(latest.Prediction.PUp) } · Score { fmt.Sprintf("%+.2f", latest.SelectedScore) }
+				</span>
+			</div>
+		}
+		<div class={ "hero-pnl mono", pnlClass(sum.RealizedPnL) }>
+			{ fmtSignedMoney(sum.RealizedPnL) }
+		</div>
+		<div class="hero-sub mono">
+			EQUITY { fmtMoney(sum.TotalEquity) } · DEPLOYED { fmtMoney(sum.CumulativeVolumeDeployed) }
+		</div>
+		<div class="hero-meta-pill mono">
+			<span>FREE { fmtMoney(sum.FreeCapital) }</span>
+			<span class="sep">|</span>
+			<span>OPEN { fmt.Sprintf("%d", sum.OpenPositionsCount) }</span>
+		</div>
+	</div>
+}
+
+templ TurnoverLadder(opps []store.OpportunityScore) {
+	{{ asks, bids, maxD, bestScore, avgSpread := splitLadder(opps) }}
+	<div id="l2-book" class="l2-body mono" sse-swap="book" hx-swap="outerHTML">
+		<div class="l2-cols">
+			<span>MARKET</span>
+			<span class="num">C_s / p_win</span>
+			<span class="num">SCORE_s</span>
+		</div>
 		if len(opps) == 0 {
-			<div class="empty-state">Waiting for first market evaluation cycle…</div>
+			<div class="empty-state">Waiting for evaluation cycle…</div>
 		} else {
-			<table>
-				<thead>
-					<tr>
-						<th>Market</th>
-						<th>Side</th>
-						<th class="num">p_win</th>
-						<th class="num">C_s</th>
-						<th class="num">τ_s (h)</th>
-						<th class="num">Edge</th>
-						<th class="num">Score_s</th>
-						<th>Status</th>
-					</tr>
-				</thead>
-				<tbody>
-					for _, opp := range opps {
-						<tr>
-							<td class="mono">{ opp.MarketID }</td>
-							<td>
-								if opp.Side == "UP" {
-									<span class="badge badge-up">UP</span>
-								} else {
-									<span class="badge badge-down">DOWN</span>
-								}
-							</td>
-							<td class="num">{ fmtRatioPct(opp.PWin) }</td>
-							<td class="num">{ fmt.Sprintf("%.4f", opp.EntryCost) }</td>
-							<td class="num">{ fmt.Sprintf("%.3f", opp.TauHours) }</td>
-							<td class={ "num", pnlClass(opp.Edge) }>{ fmt.Sprintf("%+.2f%%", opp.Edge*100) }</td>
-							<td class="num">
-								<span class="score-bar-wrap">
-									<span class="score-bar-track">
-										<span class="score-bar-fill" style={ fmt.Sprintf("width:%s", scoreBarWidth(opp.Score, maxOppScore(opps))) }></span>
-									</span>
-									<span>{ fmt.Sprintf("%.2f", opp.Score) }</span>
-								</span>
-							</td>
-							<td>
-								if opp.Eligible {
-									<span class="badge badge-eligible">ELIGIBLE</span>
-								} else if opp.SkipReason != nil {
-									<span class="badge badge-skipped">{ *opp.SkipReason }</span>
-								} else {
-									<span class="badge badge-muted">SKIPPED</span>
-								}
-							</td>
-						</tr>
-					}
-				</tbody>
-			</table>
+			<div class="l2-asks">
+				for _, opp := range asks {
+					<div class="l2-row l2-ask-row">
+						<div class="l2-depth-bar l2-depth-ask" style={ fmt.Sprintf("width:%s", depthBarWidth(opp.AvailableDepthUSD, maxD)) }></div>
+						<span class="l2-sym">{ shortAsset(opp.Asset) } <span class="badge-mini badge-down">{ opp.Side }</span></span>
+						<span class="num">{ fmt.Sprintf("%.3f · %.0f%%", opp.EntryCost, opp.PWin*100) }</span>
+						<span class="num neg">{ fmt.Sprintf("%+.2f", opp.Score) }</span>
+					</div>
+				}
+			</div>
+			<div class="l2-mid-bar">
+				<span class="pos">{ fmt.Sprintf("BEST %+.2f", bestScore) }</span>
+				<span class="warn">{ fmt.Sprintf("SPREAD %.0f bps", avgSpread) }</span>
+			</div>
+			<div class="l2-bids">
+				for _, opp := range bids {
+					<div class="l2-row l2-bid-row">
+						<div class="l2-depth-bar l2-depth-bid" style={ fmt.Sprintf("width:%s", depthBarWidth(opp.AvailableDepthUSD, maxD)) }></div>
+						<span class="l2-sym">{ shortAsset(opp.Asset) } <span class="badge-mini badge-up">{ opp.Side }</span></span>
+						<span class="num">{ fmt.Sprintf("%.3f · %.0f%%", opp.EntryCost, opp.PWin*100) }</span>
+						<span class="num pos">{ fmt.Sprintf("%+.2f", opp.Score) }</span>
+					</div>
+				}
+			</div>
 		}
 	</div>
 }
 
-templ TradesTable(trades []store.TradeRecord, sseLive bool) {
+templ TimeAndSalesTape(decisions []store.DecisionTraceRow) {
+	<div id="time-sales" class="tape-wrap mono" sse-swap="tape" hx-swap="outerHTML">
+		<div class="tape-cols">
+			<span>TIME</span>
+			<span>SIDE</span>
+			<span>MARKET</span>
+			<span class="num">P_UP</span>
+			<span class="num">SCORE</span>
+		</div>
+		if len(decisions) == 0 {
+			<div class="empty-state">No decision prints yet…</div>
+		} else {
+			<div class="tape-rows">
+				for _, d := range decisions {
+					<div
+						class="tape-row clickable"
+						hx-get={ fmt.Sprintf("/partials/decision/%d", d.ID) }
+						hx-target="#modal-body"
+						hx-swap="innerHTML"
+					>
+						<span class="dim">{ fmtShortTime(d.Timestamp) }</span>
+						<span>
+							if d.Allocation != nil && d.Allocation.Status == "TAKEN" {
+								if d.SelectedSide != nil && *d.SelectedSide == "DOWN" {
+									<span class="neg">SELL</span>
+								} else {
+									<span class="pos">BUY</span>
+								}
+							} else {
+								<span class="dim">SKIP</span>
+							}
+						</span>
+						<span>{ d.MarketID }</span>
+						<span class="num">{ fmtRatioPct(d.Prediction.PUp) }</span>
+						<span class={ "num", pnlClass(d.SelectedScore) }>{ fmt.Sprintf("%+.2f", d.SelectedScore) }</span>
+					</div>
+				}
+			</div>
+		}
+	</div>
+}
+
+templ StrategyEnginePanel(sum store.SummaryStats, modelRep *store.TrainingReport, regStats map[string]store.RegimeTradeStat) {
+	<div id="strategy-engine" class="strat-list" sse-swap="strategies" hx-swap="outerHTML">
+		for _, card := range buildStrategyCards(sum, modelRep, regStats) {
+			<div class="strat-row">
+				<div class="strat-info">
+					<div class="strat-name mono">{ card.Name }</div>
+					<div class="strat-sub mono">{ card.Subtitle }</div>
+				</div>
+				<svg class="strat-spark" viewBox="0 0 88 20" xmlns="http://www.w3.org/2000/svg">
+					<polyline fill="none" stroke={ card.Color } stroke-width="1.6" points={ card.SparkPath }></polyline>
+				</svg>
+				<div class="strat-right mono">
+					if card.Status == "ACTIVE" {
+						<span class="strat-status pos">● ACTIVE</span>
+					} else {
+						<span class="strat-status accent">○ READY</span>
+					}
+					<div class={ "strat-metric", func() string { if card.IsPos { return "pos" }; return "neg" }() }>{ card.Metric }</div>
+				</div>
+			</div>
+		}
+	</div>
+}
+
+templ ExecutionFeed(trades []store.TradeRecord) {
+	<div id="execution-feed" class="exec-wrap mono" sse-swap="executions" hx-swap="outerHTML">
+		if len(trades) == 0 {
+			<div class="empty-state">No executions yet…</div>
+		} else {
+			for _, tr := range trades {
+				<div class="exec-row">
+					<span class="dim">{ fmtShortTime(tr.EntryTime) }</span>
+					if tr.Side == "UP" {
+						<span class="badge-mini badge-up">BUY</span>
+					} else {
+						<span class="badge-mini badge-down">SELL</span>
+					}
+					<span class="exec-desc">
+						{ fmt.Sprintf("$%.2f %s @ %.3f", tr.TotalCost, shortAsset(tr.Asset), tr.EntryPrice) }
+					</span>
+					if tr.Status == "OPEN" {
+						<span class="badge-mini badge-open">[OPEN]</span>
+					} else if tr.RealizedPnL >= 0 {
+						<span class="pos">{ fmt.Sprintf("[+$%.2f]", tr.RealizedPnL) }</span>
+					} else {
+						<span class="neg">{ fmt.Sprintf("[-$%.2f]", -tr.RealizedPnL) }</span>
+					}
+				</div>
+			}
+		}
+	</div>
+}
+
+templ PositionsAndFills(sum store.SummaryStats, trades []store.TradeRecord, sseLive bool) {
 	if sseLive {
-		<div id="trades-body" class="table-wrap" sse-swap="trades" hx-swap="outerHTML">
-			@tradesTableInner(trades)
+		<div id="positions-panel" class="positions-container" sse-swap="positions" hx-swap="outerHTML">
+			@positionsInner(sum, trades)
 		</div>
 	} else {
-		<div id="trades-body" class="table-wrap">
-			@tradesTableInner(trades)
+		<div id="positions-panel" class="positions-container">
+			@positionsInner(sum, trades)
 		</div>
 	}
 }
 
-templ tradesTableInner(trades []store.TradeRecord) {
+templ positionsInner(sum store.SummaryStats, trades []store.TradeRecord) {
+	<div class="table-wrap pos-table-wrap">
 		if len(trades) == 0 {
 			<div class="empty-state">No trades match the current filter.</div>
 		} else {
 			<table>
 				<thead>
 					<tr>
-						<th>Trade</th>
-						<th>Asset</th>
+						<th>Symbol</th>
 						<th>Side</th>
 						<th class="num">Cost ($)</th>
+						<th class="num">Entry</th>
 						<th class="num">p_pred</th>
-						<th class="num">Score</th>
-						<th>Status</th>
-						<th class="num">PnL</th>
+						<th class="num">Score_s</th>
+						<th class="num">P&amp;L</th>
+						<th class="num">ROE</th>
+						<th>Exposure</th>
 					</tr>
 				</thead>
 				<tbody>
 					for _, tr := range trades {
 						<tr>
-							<td class="mono">{ tr.TradeID }</td>
-							<td class="mono">{ tr.Asset }</td>
+							<td class="mono">{ tr.MarketID }</td>
 							<td>
 								if tr.Side == "UP" {
-									<span class="badge badge-up">UP</span>
+									<span class="badge-mini badge-up">LONG</span>
 								} else {
-									<span class="badge badge-down">DOWN</span>
+									<span class="badge-mini badge-down">SHORT</span>
 								}
 							</td>
 							<td class="num">{ fmtMoney(tr.TotalCost) }</td>
+							<td class="num">{ fmt.Sprintf("%.4f", tr.EntryPrice) }</td>
 							<td class="num">{ fmtRatioPct(tr.PredictedProb) }</td>
 							<td class="num">{ fmt.Sprintf("%.2f", tr.ScoreAtEntry) }</td>
+							if tr.Status == "OPEN" {
+								<td class="num cell-open">OPEN</td>
+								<td class="num dim">—</td>
+							} else if tr.RealizedPnL >= 0 {
+								<td class="num cell-win">{ fmtSignedMoney(tr.RealizedPnL) }</td>
+								<td class="num pos">{ tradeROE(tr) }</td>
+							} else {
+								<td class="num cell-loss">{ fmtSignedMoney(tr.RealizedPnL) }</td>
+								<td class="num neg">{ tradeROE(tr) }</td>
+							}
 							<td>
-								if tr.Status == "OPEN" {
-									<span class="badge badge-open">OPEN</span>
-								} else if tr.Outcome != nil && *tr.Outcome == "WIN" {
-									<span class="badge badge-win">WIN</span>
-								} else {
-									<span class="badge badge-loss">LOSS</span>
-								}
-							</td>
-							<td class={ "num", pnlClass(tr.RealizedPnL) }>
-								if tr.Status == "OPEN" {
-									<span class="badge badge-muted">PENDING</span>
-								} else {
-									{ fmtSignedMoney(tr.RealizedPnL) }
-								}
-							</td>
-						</tr>
-					}
-				</tbody>
-			</table>
-		}
-}
-
-templ DecisionsList(decisions []store.DecisionTraceRow) {
-	<div id="decisions-body" class="table-wrap" sse-swap="decisions" hx-swap="outerHTML">
-		if len(decisions) == 0 {
-			<div class="empty-state">No decision traces recorded yet.</div>
-		} else {
-			<table>
-				<thead>
-					<tr>
-						<th>Cycle</th>
-						<th>Time</th>
-						<th>Market</th>
-						<th>Regime</th>
-						<th class="num">F0 + ηΣf_m</th>
-						<th class="num">p_Up</th>
-						<th class="num">Score_s</th>
-						<th>Action</th>
-					</tr>
-				</thead>
-				<tbody>
-					for _, d := range decisions {
-						<tr
-							class="clickable"
-							hx-get={ fmt.Sprintf("/partials/decision/%d", d.ID) }
-							hx-target="#decision-inspector"
-							hx-swap="innerHTML"
-						>
-							<td class="mono">{ fmt.Sprintf("#%d", d.CycleID) }</td>
-							<td class="mono">{ fmtShortTime(d.Timestamp) }</td>
-							<td class="mono">{ d.MarketID }</td>
-							<td><span class={ "badge", fmt.Sprintf("regime-%s", d.Regime) }>{ d.Regime }</span></td>
-							<td class="num">{ fmt.Sprintf("%+.4f", d.Prediction.RawLogOdds) }</td>
-							<td class="num">{ fmtRatioPct(d.Prediction.PUp) }</td>
-							<td class="num">{ fmt.Sprintf("%.2f", d.SelectedScore) }</td>
-							<td>
-								if d.Allocation != nil && d.Allocation.Status == "TAKEN" {
-									<span class="badge badge-taken">{ fmt.Sprintf("TAKEN $%.0f", d.Allocation.AllocatedUSD) }</span>
-								} else {
-									<span class="badge badge-muted">SKIPPED</span>
-								}
+								<div class="exp-bar-track">
+									if tr.Status == "OPEN" {
+										<div class="exp-bar-fill exp-open" style={ fmt.Sprintf("width:%s", exposureBarWidth(tr, sum)) }></div>
+									} else if tr.RealizedPnL >= 0 {
+										<div class="exp-bar-fill exp-win" style={ fmt.Sprintf("width:%s", exposureBarWidth(tr, sum)) }></div>
+									} else {
+										<div class="exp-bar-fill exp-loss" style={ fmt.Sprintf("width:%s", exposureBarWidth(tr, sum)) }></div>
+									}
+								</div>
 							</td>
 						</tr>
 					}
@@ -245,11 +278,115 @@ templ DecisionsList(decisions []store.DecisionTraceRow) {
 			</table>
 		}
 	</div>
+	<div class="pos-footer mono">
+		<span>FREE CAPITAL <strong class="pos">{ fmtMoney(sum.FreeCapital) }</strong></span>
+		<span>LOCKED CAPITAL <strong class="accent">{ fmtMoney(sum.LockedCapital) }</strong></span>
+		<span>UTILIZATION <strong class="warn">{ fmtPct(sum.UtilizationPct) }</strong></span>
+	</div>
+	<div class="fills-strip-head mono">RECENT FILLS</div>
+	<div class="fills-strip">
+		for _, rf := range recentFillsSlice(trades, 4) {
+			<div class={ "fill-card mono", func() string {
+				if rf.Status == "OPEN" { return "fill-open" }
+				if rf.RealizedPnL >= 0 { return "fill-win" }
+				return "fill-loss"
+			}() }>
+				<div class="fill-top">
+					<span class="dim">{ fmtShortTime(rf.EntryTime) }</span>
+					if rf.Status == "OPEN" {
+						<span class="accent">OPEN</span>
+					} else {
+						<span class={ pnlClass(rf.RealizedPnL) }>{ fmtSignedMoney(rf.RealizedPnL) }</span>
+					}
+				</div>
+				<div class="fill-main">
+					if rf.Side == "UP" {
+						<span class="pos">▲ BUY</span>
+					} else {
+						<span class="neg">▼ SELL</span>
+					}
+					<span>{ fmt.Sprintf("$%.2f %s @ %.3f", rf.TotalCost, shortAsset(rf.Asset), rf.EntryPrice) }</span>
+				</div>
+			</div>
+		}
+	</div>
+}
+
+templ SessionPnLBody(sum store.SummaryStats) {
+	<div id="session-pnl-body" sse-swap="session" hx-swap="outerHTML">
+		<div class="session-hero-row">
+			<div>
+				<div class="session-kicker mono">SESSION P&amp;L · EQUITY { fmtMoney(sum.TotalEquity) }</div>
+				<div class={ "session-hero-val mono", pnlClass(sum.RealizedPnL) }>
+					{ fmtSignedMoney(sum.RealizedPnL) }
+				</div>
+			</div>
+			<div class={ "session-pct-pill mono", func() string { if sum.RealizedPnL >= 0 { return "pct-pos" }; return "pct-neg" }() }>
+				if sum.RealizedPnL >= 0 {
+					{ fmt.Sprintf("▲ +%.2f%%", returnPct(sum)) }
+				} else {
+					{ fmt.Sprintf("▼ %.2f%%", returnPct(sum)) }
+				}
+			</div>
+		</div>
+	</div>
+}
+
+templ SessionMetricsFooter(sum store.SummaryStats) {
+	<div id="session-kpis" class="session-kpis mono" sse-swap="sessionkpis" hx-swap="outerHTML">
+		<div class="skpi-card">
+			<span class="skpi-label">WIN RATE</span>
+			<span class="skpi-val">{ fmtRatioPct(sum.WinRate) }</span>
+		</div>
+		<div class="skpi-card">
+			<span class="skpi-label">TRADES</span>
+			<span class="skpi-val">{ fmt.Sprintf("%d", sum.TotalTrades) }</span>
+		</div>
+		<div class="skpi-card">
+			<span class="skpi-label">TURNOVER</span>
+			<span class="skpi-val accent">{ fmt.Sprintf("%.2fx", sum.TurnoverMultiple) }</span>
+		</div>
+	</div>
+}
+
+// Backward-compatible partial components for /partials/kpis and /partials/opportunities
+templ KPIGrid(sum store.SummaryStats) {
+	<section id="kpi-grid" class="kpi-grid">
+		<div class="kpi-card">
+			<span class="kpi-label">Total Equity</span>
+			<span class="kpi-value mono">{ fmtMoney(sum.TotalEquity) }</span>
+		</div>
+		<div class="kpi-card">
+			<span class="kpi-label">Realized PnL</span>
+			<span class={ "kpi-value mono", pnlClass(sum.RealizedPnL) }>{ fmtSignedMoney(sum.RealizedPnL) }</span>
+		</div>
+		<div class="kpi-card">
+			<span class="kpi-label">Capital Turnover</span>
+			<span class="kpi-value mono accent">{ fmt.Sprintf("%.2fx", sum.TurnoverMultiple) }</span>
+		</div>
+		<div class="kpi-card">
+			<span class="kpi-label">Win Rate</span>
+			<span class="kpi-value mono">{ fmtRatioPct(sum.WinRate) }</span>
+		</div>
+	</section>
+}
+
+templ OpportunitiesTable(opps []store.OpportunityScore) {
+	@TurnoverLadder(opps)
+}
+
+templ TradesTable(trades []store.TradeRecord, sseLive bool) {
+	{{ zeroSum := store.SummaryStats{} }}
+	@PositionsAndFills(zeroSum, trades, sseLive)
+}
+
+templ DecisionsList(decisions []store.DecisionTraceRow) {
+	@TimeAndSalesTape(decisions)
 }
 
 templ DecisionInspector(d *store.DecisionTraceRow) {
 	if d == nil {
-		<div class="empty-state">Click any Decision Trace row to inspect the GBDT log-odds formula and feature contributions.</div>
+		<div class="empty-state">Select a decision trace row to inspect the GBDT formula.</div>
 	} else {
 		<div class="formula-card">
 			<div class="formula-eq">
@@ -269,16 +406,16 @@ templ DecisionInspector(d *store.DecisionTraceRow) {
 				</div>
 				<div class="kpi-card">
 					<span class="kpi-label">UP Score_s</span>
-					<span class="kpi-value mono">{ fmt.Sprintf("%.2f", d.OpportunityUp.Score) }</span>
+					<span class="kpi-value mono">{ fmt.Sprintf("%+.2f", d.OpportunityUp.Score) }</span>
 				</div>
 				<div class="kpi-card">
 					<span class="kpi-label">DOWN Score_s</span>
-					<span class="kpi-value mono">{ fmt.Sprintf("%.2f", d.OpportunityDown.Score) }</span>
+					<span class="kpi-value mono">{ fmt.Sprintf("%+.2f", d.OpportunityDown.Score) }</span>
 				</div>
 			</div>
 		</div>
 		if len(d.Prediction.TopFeatures) > 0 {
-			<div class="panel-sub" style="margin-bottom:8px;">Top Feature Log-Odds Contributions</div>
+			<div class="panel-sub mono" style="margin-bottom:8px;">TOP FEATURE LOG-ODDS CONTRIBUTIONS</div>
 			for _, fk := range sortedFeatures(d.Prediction.TopFeatures, 8) {
 				<div class="feat-row">
 					<span class="mono">{ fk.Name }</span>
@@ -300,24 +437,24 @@ templ ModelDiagnostics(report *store.TrainingReport, bt *store.BacktestReport) {
 	if report == nil {
 		<div class="empty-state">Waiting for model training report…</div>
 	} else {
-		<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;">
+		<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;">
 			<div>
-				<div class="panel-sub" style="margin-bottom:6px;">
-					Reliability Curve (Brier { fmt.Sprintf("%.4f", report.CalibratedBrier) } · ECE { fmt.Sprintf("%.4f", report.CalibratedECE) })
+				<div class="panel-sub mono" style="margin-bottom:6px;">
+					RELIABILITY CURVE (Brier { fmt.Sprintf("%.4f", report.CalibratedBrier) } · ECE { fmt.Sprintf("%.4f", report.CalibratedECE) })
 				</div>
 				<svg class="svg-chart" viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
-					<rect x="34" y="16" width="270" height="140" fill="#090f19" stroke="#1e293b"/>
-					<line x1="34" y1="156" x2="304" y2="16" stroke="#475569" stroke-dasharray="4 4" stroke-width="1"/>
+					<rect x="34" y="16" width="270" height="140" fill="#05080f" stroke="#162032"/>
+					<line x1="34" y1="156" x2="304" y2="16" stroke="#334155" stroke-dasharray="4 4" stroke-width="1"/>
 					if reliabilityPoints(report.ReliabilityBins) != "" {
 						<polyline
 							fill="none"
-							stroke="#22d3ee"
+							stroke="#38bdf8"
 							stroke-width="2"
 							points={ reliabilityPoints(report.ReliabilityBins) }
 						/>
 						for _, b := range report.ReliabilityBins {
 							if b.Count > 0 {
-								<circle cx={ binCX(b) } cy={ binCY(b) } r="3.5" fill="#10b981" stroke="#070b12" stroke-width="1"/>
+								<circle cx={ binCX(b) } cy={ binCY(b) } r="3.5" fill="#00f59b" stroke="#05080f" stroke-width="1"/>
 							}
 						}
 					}
@@ -329,8 +466,8 @@ templ ModelDiagnostics(report *store.TrainingReport, bt *store.BacktestReport) {
 				</svg>
 			</div>
 			<div>
-				<div class="panel-sub" style="margin-bottom:6px;">
-					Top GBDT Feature Importances ({ fmt.Sprintf("%d trees · η=%.2f", report.NEstimators, report.Eta) })
+				<div class="panel-sub mono" style="margin-bottom:6px;">
+					GBDT FEATURE IMPORTANCES ({ fmt.Sprintf("%d trees · η=%.2f", report.NEstimators, report.Eta) })
 				</div>
 				for _, fk := range sortedFeatures(report.FeatureImportances, 7) {
 					<div class="feat-row">
@@ -344,7 +481,7 @@ templ ModelDiagnostics(report *store.TrainingReport, bt *store.BacktestReport) {
 			</div>
 		</div>
 		if len(report.RegimeMetrics) > 0 {
-			<div class="table-wrap" style="margin-top:10px;">
+			<div class="table-wrap" style="margin-top:12px;">
 				<table>
 					<thead>
 						<tr>
@@ -358,7 +495,7 @@ templ ModelDiagnostics(report *store.TrainingReport, bt *store.BacktestReport) {
 					<tbody>
 						for _, rm := range sortedRegimes(report.RegimeMetrics) {
 							<tr>
-								<td><span class={ "badge", fmt.Sprintf("regime-%s", rm.Regime) }>{ rm.Regime }</span></td>
+								<td><span class={ "badge-mini", fmt.Sprintf("regime-%s", rm.Regime) }>{ rm.Regime }</span></td>
 								<td class="num">{ fmt.Sprintf("%d", rm.Samples) }</td>
 								<td class="num">{ fmt.Sprintf("%.4f", rm.BrierScore) }</td>
 								<td class="num">{ fmt.Sprintf("%.4f", rm.LogLoss) }</td>

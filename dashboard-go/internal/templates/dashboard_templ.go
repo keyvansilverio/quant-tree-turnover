@@ -9,6 +9,8 @@ package templates
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
+import "fmt"
+
 func DashboardPage(v DashboardView) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -38,7 +40,7 @@ func DashboardPage(v DashboardView) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"shell\"><header class=\"topbar\"><div class=\"brand\"><div class=\"brand-mark mono\">QTT</div><div><div class=\"brand-title\">Quant Tree Turnover</div><div class=\"brand-sub\">High-Frequency GBDT · Capital Turnover Allocator · Go + HTMX + SSE</div></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"terminal-shell\"><!-- Band 1: Top Command Bar --><header class=\"cmd-bar\"><div class=\"cmd-left mono\"><span class=\"live-pill\"><span class=\"pulse-dot\"></span> LIVE</span> <span class=\"cmd-brand\">QTT-GBDT // AUTONOMOUS TRADER</span> <span class=\"cmd-sep\">QUANT TERMINAL</span></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -46,74 +48,189 @@ func DashboardPage(v DashboardView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</header>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</header><!-- Band 2: Market Ticker Strip -->")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = KPIGrid(v.Summary).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = TickerStrip(v.Summary, v.Opportunities).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<section class=\"grid-charts\"><div class=\"panel\"><div class=\"panel-head\"><span class=\"panel-title\">Equity Curve &amp; Execution Markers</span> <span class=\"panel-sub\">TradingView Lightweight Charts · Live SSE</span></div><div class=\"panel-body\"><div id=\"equity-chart\" class=\"chart-box\"></div></div></div><div class=\"panel\"><div class=\"panel-head\"><span class=\"panel-title\">Capital Utilization (%)</span> <span class=\"panel-sub\">Free vs Locked Capital Efficiency</span></div><div class=\"panel-body\"><div id=\"utilization-chart\" class=\"chart-box-sm\"></div></div></div></section><section class=\"grid-main\"><div class=\"panel\"><div class=\"panel-head\"><span class=\"panel-title\">Capital Turnover Ranking</span> <span class=\"panel-sub mono\">Score_s = (p_s·payoff − C_s) / (C_s·τ_s)</span></div>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = OpportunitiesTable(v.Opportunities).Render(ctx, templ_7745c5c3_Buffer)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</div><div class=\"panel\"><div class=\"panel-head\"><span class=\"panel-title\">Active &amp; Historical Trades</span><form class=\"filters\" hx-get=\"/partials/trades\" hx-target=\"#trades-body\" hx-swap=\"outerHTML\" hx-trigger=\"change\"><select name=\"status\" class=\"filter-select\" aria-label=\"Filter trade status\"><option value=\"\">All Status</option> <option value=\"OPEN\">OPEN</option> <option value=\"SETTLED\">SETTLED</option></select> <select name=\"asset\" class=\"filter-select\" aria-label=\"Filter asset\"><option value=\"\">All Assets</option> <option value=\"BTC-USD\">BTC-USD</option> <option value=\"ETH-USD\">ETH-USD</option> <option value=\"SOL-USD\">SOL-USD</option></select></form></div>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = TradesTable(v.Trades, true).Render(ctx, templ_7745c5c3_Buffer)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</div></section><section class=\"grid-bottom\"><div class=\"panel\"><div class=\"panel-head\"><span class=\"panel-title\">GBDT Decision Traces</span> <span class=\"panel-sub\">Click any row to inspect F0 + η·Σf_m(x)</span></div>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = DecisionsList(v.Decisions).Render(ctx, templ_7745c5c3_Buffer)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<div id=\"decision-inspector\" class=\"panel-body\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = DecisionInspector(v.SelectedDecision).Render(ctx, templ_7745c5c3_Buffer)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</div></div><div class=\"panel\"><div class=\"panel-head\"><span class=\"panel-title\">Model Calibration &amp; Regimes</span> <span class=\"panel-sub\">OOS Reliability &amp; Feature Importance</span></div><div id=\"model-diagnostics\" class=\"panel-body\" hx-get=\"/partials/model\" hx-trigger=\"every 30s\" hx-swap=\"innerHTML\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = ModelDiagnostics(v.ModelReport, v.BacktestReport).Render(ctx, templ_7745c5c3_Buffer)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</div></div></section></div><div id=\"initial-chart-data\" data-chart=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<!-- Band 3: Primary 3-Column Bento Grid --><main class=\"bento-top\"><!-- Col 1: Main TradingView Chart + Hero Signal Overlay --><section class=\"panel chart-panel\"><div class=\"chart-tabs-bar mono\"><div class=\"chart-tabs\" id=\"chart-tabs\"><button type=\"button\" class=\"ctab active\" data-tab=\"EQUITY\">PORTFOLIO EQUITY</button> <button type=\"button\" class=\"ctab\" data-tab=\"BTC-USD\">BTC-USD 5m/15m</button> <button type=\"button\" class=\"ctab\" data-tab=\"ETH-USD\">ETH-USD 5m/15m</button> <button type=\"button\" class=\"ctab\" data-tab=\"SOL-USD\">SOL-USD 5m/15m</button></div><div class=\"chart-model-meta\"><span>MODEL: <strong class=\"accent\">GBDT-60</strong></span> <span>BRIER <strong class=\"pos\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var3 string
-			templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(v.InitialChartJSON).Resolve(ctx)
+			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(fmtOptFloat(v.Summary.ModelBrier, 4))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/templates/dashboard.templ`, Line: 105, Col: 62}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/templates/dashboard.templ`, Line: 37, Col: 77}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "\" hidden></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</strong></span> <button type=\"button\" class=\"btn-diag mono\" hx-get=\"/partials/model\" hx-target=\"#modal-body\" hx-swap=\"innerHTML\">CALIBRATION &amp; REGIMES</button></div></div><div class=\"chart-ohlc-bar mono\"><span id=\"ohlc-summary\">O <strong id=\"ohlc-o\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var4 string
+			templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%.2f", v.ChartSeries.OpenVal))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/templates/dashboard.templ`, Line: 51, Col: 73}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</strong> H <strong id=\"ohlc-h\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var5 string
+			templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%.2f", v.ChartSeries.HighVal))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/templates/dashboard.templ`, Line: 52, Col: 73}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</strong> L <strong id=\"ohlc-l\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var6 string
+			templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%.2f", v.ChartSeries.LowVal))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/templates/dashboard.templ`, Line: 53, Col: 72}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</strong> C <strong id=\"ohlc-c\" class=\"pos\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var7 string
+			templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%.2f", v.ChartSeries.LastPrice))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/templates/dashboard.templ`, Line: 54, Col: 87}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</strong></span> <span class=\"chart-legend\"><span class=\"leg-vwap\">— VWAP</span> <span class=\"leg-ema\">— EMA20</span></span></div><div class=\"main-chart-stage\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = ChartOverlay(v.Summary, v.SelectedDecision).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<div id=\"main-chart\" class=\"main-chart-canvas\"></div></div></section><!-- Col 2: Level 2 Turnover Book + Time & Sales Decisions --><section class=\"mid-stack\"><div class=\"panel\"><div class=\"panel-head\"><span class=\"panel-title\"><span class=\"pip pip-amber\"></span>LEVEL 2 // TURNOVER BOOK</span> <span class=\"panel-sub mono\">SCORE_s LADDER</span></div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = TurnoverLadder(v.Opportunities).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</div><div class=\"panel\"><div class=\"panel-head\"><span class=\"panel-title\"><span class=\"pip pip-cyan\"></span>TIME &amp; SALES // DECISIONS</span> <span class=\"panel-sub mono\">CLICK FOR GBDT TRACE</span></div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = TimeAndSalesTape(v.Decisions).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</div></section><!-- Col 3: QTT Strategy Engine + Live Order Execution --><section class=\"right-stack\"><div class=\"panel\"><div class=\"panel-head\"><span class=\"panel-title\"><span class=\"pip pip-green\"></span>QTT STRATEGY ENGINE</span> <span class=\"panel-sub mono pos\">4 / 4 ONLINE</span></div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = StrategyEnginePanel(v.Summary, v.ModelReport, v.RegimeStats).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</div><div class=\"panel\"><div class=\"panel-head\"><span class=\"panel-title\"><span class=\"pip pip-cyan\"></span>LIVE ORDER EXECUTION</span> <span class=\"panel-sub mono\">SMART ROUTER</span></div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = ExecutionFeed(v.Trades).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</div></section></main><!-- Band 4: Bottom 2-Column Command Deck --><section class=\"bento-bottom\"><div class=\"panel\"><div class=\"panel-head\"><span class=\"panel-title\"><span class=\"pip pip-amber\"></span>OPEN POSITIONS &amp; RECENT FILLS</span><div class=\"pos-head-right\"><form class=\"filters\" hx-get=\"/partials/trades\" hx-target=\"#positions-panel\" hx-swap=\"outerHTML\" hx-trigger=\"change\"><select name=\"status\" class=\"filter-select mono\" aria-label=\"Filter trade status\"><option value=\"\">ALL STATUS</option> <option value=\"OPEN\">OPEN</option> <option value=\"SETTLED\">SETTLED</option></select> <select name=\"asset\" class=\"filter-select mono\" aria-label=\"Filter asset\"><option value=\"\">ALL ASSETS</option> <option value=\"BTC-USD\">BTC-USD</option> <option value=\"ETH-USD\">ETH-USD</option> <option value=\"SOL-USD\">SOL-USD</option></select></form><span class=\"panel-sub mono\">NET LIQ <strong class=\"text-bright\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var8 string
+			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(fmtMoney(v.Summary.TotalEquity))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/templates/dashboard.templ`, Line: 129, Col: 105}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</strong></span></div></div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = PositionsAndFills(v.Summary, v.Trades, true).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</div><div class=\"panel session-panel\"><div class=\"panel-head\"><span class=\"panel-title\"><span class=\"pip pip-green\"></span>SESSION P&amp;L // INTRADAY EQUITY</span> <span class=\"panel-sub mono\">BOOK ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var9 string
+			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(fmtMoney(v.Summary.InitialCapital))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/templates/dashboard.templ`, Line: 138, Col: 76}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</span></div><div class=\"session-inner\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = SessionPnLBody(v.Summary).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<div id=\"session-chart\" class=\"session-chart-canvas\"></div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = SessionMetricsFooter(v.Summary).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</div></div></section></div><!-- Modal Drawer for GBDT Formula Inspector & Calibration Diagnostics --> <div id=\"inspector-modal\" class=\"modal-backdrop hidden\" aria-hidden=\"true\"><div class=\"modal-dialog\"><div class=\"modal-head\"><span class=\"panel-title\"><span class=\"pip pip-cyan\"></span>QUANT DIAGNOSTIC INSPECTOR</span> <button type=\"button\" id=\"modal-close-btn\" class=\"btn-diag mono\">CLOSE [ESC]</button></div><div id=\"modal-body\" class=\"modal-body\"></div></div></div><div id=\"initial-chart-data\" data-chart=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var10 string
+			templ_7745c5c3_Var10, templ_7745c5c3_Err = templruntime.NewAttributeExpression(v.InitialChartJSON).Resolve(ctx)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/templates/dashboard.templ`, Line: 160, Col: 62}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var10)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "\" hidden></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = Layout("Quant Tree Turnover — Institutional Terminal").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Layout("QTT-GBDT // Autonomous Quant Terminal").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

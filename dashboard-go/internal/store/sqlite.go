@@ -521,3 +521,388 @@ func (s *Store) GetSummary(ctx context.Context, defaultEvalsPerHour float64) (Su
 
 	return out, nil
 }
+
+// GetRegimeTradeStats aggregates trade count, win rate, and realized PnL per volatility regime.
+func (s *Store) GetRegimeTradeStats(ctx context.Context) (map[string]RegimeTradeStat, error) {
+	stats := map[string]RegimeTradeStat{
+		"LOW_VOL":    {Regime: "LOW_VOL"},
+		"NORMAL_VOL": {Regime: "NORMAL_VOL"},
+		"HIGH_VOL":   {Regime: "HIGH_VOL"},
+	}
+	db, err := s.openRO(ctx)
+	if err != nil {
+		if isMissingTableOrDB(err) {
+			return stats, nil
+		}
+		return stats, err
+	}
+	defer db.Close()
+
+	rows, err := db.QueryContext(ctx, "SELECT payload FROM trades ORDER BY entry_time DESC LIMIT 1000")
+	if err == nil {
+		defer rows.Close()
+		scoreSums := make(map[string]float64)
+		for rows.Next() {
+			var payload string
+			if rows.Scan(&payload) != nil {
+				continue
+			}
+			var tr TradeRecord
+			if json.Unmarshal([]byte(payload), &tr) != nil {
+				continue
+			}
+			st := stats[tr.Regime]
+			st.Regime = tr.Regime
+			st.Trades++
+			scoreSums[tr.Regime] += tr.ScoreAtEntry
+			if tr.Status == "SETTLED" {
+				st.Settled++
+				st.TotalPnL += tr.RealizedPnL
+				if tr.Outcome != nil && *tr.Outcome == "WIN" {
+					st.Wins++
+				}
+			}
+			stats[tr.Regime] = st
+		}
+		for k, st := range stats {
+			if st.Trades > 0 {
+				st.AvgScore = scoreSums[k] / float64(st.Trades)
+			}
+			if st.Settled > 0 {
+				st.WinRate = float64(st.Wins) / float64(st.Settled)
+			}
+			stats[k] = st
+		}
+	}
+
+	dRows, dErr := db.QueryContext(ctx, "SELECT regime, COUNT(*) FROM decisions GROUP BY regime")
+	if dErr == nil {
+		defer dRows.Close()
+		for dRows.Next() {
+			var reg string
+			var cnt int
+			if dRows.Scan(&reg, &cnt) == nil {
+				st := stats[reg]
+				st.Regime = reg
+				st.Signals = cnt
+				stats[reg] = st
+			}
+		}
+	}
+	return stats, nil
+}
+
+func parseUnixSec(iso string) int64 {
+	if t, err := time.Parse(time.RFC3339Nano, iso); err == nil {
+		return t.Unix()
+	}
+	if t, err := time.Parse(time.RFC3339, iso); err == nil {
+		return t.Unix()
+	}
+	return time.Now().UTC().Unix()
+}
+
+func computeOverlays(candles []CandlePoint, volumes []VolumePoint) ([]LinePoint, []LinePoint) {
+	vwap := make([]LinePoint, 0, len(candles))
+	ema := make([]LinePoint, 0, len(candles))
+	if len(candles) == 0 {
+		return vwap, ema
+	}
+	cumPV := 0.0
+	cumV := 0.0
+	k := 2.0 / (20.0 + 1.0)
+	emaVal := candles[0].Close
+
+	for i, c := range candles {
+		typical := (c.High + c.Low + c.Close) / 3.0
+		vol := 1.0
+		if i < len(volumes) && volumes[i].Value > 0 {
+			vol = volumes[i].Value
+		}
+		cumPV += typical * vol
+		cumV += vol
+		if cumV > 0 {
+			vwap = append(vwap, LinePoint{Time: c.Time, Value: cumPV / cumV})
+		}
+		if i == 0 {
+			emaVal = c.Close
+		} else {
+			emaVal = c.Close*k + emaVal*(1.0-k)
+		}
+		ema = append(ema, LinePoint{Time: c.Time, Value: emaVal})
+	}
+	return vwap, ema
+}
+
+func buildTradeMarkers(trades []TradeRecord, filterAsset string) []ChartMarker {
+	markers := make([]ChartMarker, 0, len(trades))
+	for i := len(trades) - 1; i >= 0; i-- {
+		tr := trades[i]
+		if filterAsset != "" && tr.Asset != filterAsset {
+			continue
+		}
+		ts := parseUnixSec(tr.EntryTime)
+		if tr.Status == "SETTLED" && tr.SettledAt != nil && *tr.SettledAt != "" {
+			ts = parseUnixSec(*tr.SettledAt)
+		}
+		assetShort := strings.TrimSuffix(tr.Asset, "-USD")
+		if tr.Status == "SETTLED" {
+			won := tr.Outcome != nil && *tr.Outcome == "WIN"
+			color := "#ff3b6b"
+			pos := "aboveBar"
+			shape := "arrowDown"
+			if won {
+				color = "#00f59b"
+				pos = "belowBar"
+				shape = "arrowUp"
+			}
+			sign := ""
+			if tr.RealizedPnL >= 0 {
+				sign = "+"
+			}
+			markers = append(markers, ChartMarker{
+				Time:     ts,
+				Position: pos,
+				Color:    color,
+				Shape:    shape,
+				Text:     fmt.Sprintf("%s %s%+.0f", assetShort, sign, tr.RealizedPnL),
+			})
+		} else {
+			isUp := tr.Side == "UP"
+			color := "#00f59b"
+			pos := "belowBar"
+			shape := "arrowUp"
+			if !isUp {
+				color = "#ff3b6b"
+				pos = "aboveBar"
+				shape = "arrowDown"
+			}
+			markers = append(markers, ChartMarker{
+				Time:     ts,
+				Position: pos,
+				Color:    color,
+				Shape:    shape,
+				Text:     fmt.Sprintf("BUY %s $%.0f", assetShort, tr.TotalCost),
+			})
+		}
+	}
+	sort.SliceStable(markers, func(i, j int) bool { return markers[i].Time < markers[j].Time })
+	if len(markers) > 36 {
+		markers = markers[len(markers)-36:]
+	}
+	return markers
+}
+
+// GetChartSeries builds OHLC, VWAP, EMA20, Volume, and trade markers for EQUITY or a given asset.
+func (s *Store) GetChartSeries(ctx context.Context, tab string, limit int) (ChartSeriesPayload, error) {
+	if tab == "" {
+		tab = "EQUITY"
+	}
+	if limit < 10 {
+		limit = 240
+	}
+	out := ChartSeriesPayload{
+		Tab:            tab,
+		Candles:        []CandlePoint{},
+		VWAP:           []LinePoint{},
+		EMA20:          []LinePoint{},
+		Volume:         []VolumePoint{},
+		Markers:        []ChartMarker{},
+		SessionCurve:   []LinePoint{},
+		InitialCapital: 10000.0,
+	}
+
+	history, err := s.GetEquityHistory(ctx, limit)
+	if err != nil {
+		return out, err
+	}
+	trades, _ := s.GetTrades(ctx, "", "", 80)
+
+	seenSess := make(map[int64]int)
+	for _, st := range history {
+		if st.InitialCapital > 0 {
+			out.InitialCapital = st.InitialCapital
+		}
+		t := parseUnixSec(st.Timestamp)
+		pt := LinePoint{Time: t, Value: st.TotalEquity}
+		if idx, exists := seenSess[t]; exists {
+			out.SessionCurve[idx] = pt
+		} else {
+			seenSess[t] = len(out.SessionCurve)
+			out.SessionCurve = append(out.SessionCurve, pt)
+		}
+	}
+
+	if tab == "EQUITY" {
+		if len(history) == 0 {
+			return out, nil
+		}
+		prevClose := history[0].TotalEquity
+		prevVol := 0.0
+		seen := make(map[int64]int)
+		for i, st := range history {
+			t := parseUnixSec(st.Timestamp)
+			o := prevClose
+			c := st.TotalEquity
+			if i == 0 && st.InitialCapital > 0 {
+				o = st.InitialCapital
+			}
+			hi := o
+			if c > hi {
+				hi = c
+			}
+			lo := o
+			if c < lo {
+				lo = c
+			}
+			pad := (hi - lo) * 0.15
+			if pad < 1.5 {
+				pad = 1.5
+			}
+			bar := CandlePoint{
+				Time:  t,
+				Open:  o,
+				High:  hi + pad,
+				Low:   lo - pad,
+				Close: c,
+			}
+			deltaVol := st.CumulativeVolumeDeployed - prevVol
+			if deltaVol < 0 {
+				deltaVol = st.LockedCapital * 0.1
+			}
+			if deltaVol < 5 {
+				deltaVol = 5 + st.UtilizationPct
+			}
+			col := "rgba(0, 245, 155, 0.45)"
+			if c < o {
+				col = "rgba(255, 59, 107, 0.45)"
+			}
+			vBar := VolumePoint{Time: t, Value: deltaVol, Color: col}
+
+			if idx, exists := seen[t]; exists {
+				out.Candles[idx] = bar
+				out.Volume[idx] = vBar
+			} else {
+				seen[t] = len(out.Candles)
+				out.Candles = append(out.Candles, bar)
+				out.Volume = append(out.Volume, vBar)
+			}
+			prevClose = c
+			prevVol = st.CumulativeVolumeDeployed
+		}
+		out.Markers = buildTradeMarkers(trades, "")
+	} else {
+		// Asset-specific implied probability & order-book series from decisions
+		db, err := s.openRO(ctx)
+		if err == nil {
+			defer db.Close()
+			rows, qErr := db.QueryContext(
+				ctx,
+				"SELECT payload FROM decisions WHERE asset = ? ORDER BY id DESC LIMIT ?",
+				tab, limit*2,
+			)
+			if qErr == nil {
+				defer rows.Close()
+				var traces []DecisionTrace
+				for rows.Next() {
+					var p string
+					if rows.Scan(&p) == nil {
+						var tr DecisionTrace
+						if json.Unmarshal([]byte(p), &tr) == nil {
+							traces = append(traces, tr)
+						}
+					}
+				}
+				// Reverse to chronological order and group by timestamp
+				seen := make(map[int64]int)
+				prevClose := 50.0
+				for i := len(traces) - 1; i >= 0; i-- {
+					tr := traces[i]
+					t := parseUnixSec(tr.Timestamp)
+					probPct := tr.Prediction.PUp * 100.0
+					depthVal := tr.OpportunityUp.AvailableDepthUSD + tr.OpportunityDown.AvailableDepthUSD
+					if depthVal <= 0 {
+						depthVal = 100.0
+					}
+					if idx, exists := seen[t]; exists {
+						c := out.Candles[idx]
+						if probPct > c.High {
+							c.High = probPct
+						}
+						if probPct < c.Low {
+							c.Low = probPct
+						}
+						c.Close = probPct
+						if c.Close < c.Open {
+							out.Volume[idx].Color = "rgba(255, 59, 107, 0.45)"
+						} else {
+							out.Volume[idx].Color = "rgba(0, 245, 155, 0.45)"
+						}
+						out.Volume[idx].Value += depthVal * 0.25
+						out.Candles[idx] = c
+						prevClose = probPct
+					} else {
+						o := prevClose
+						if len(out.Candles) == 0 {
+							o = probPct
+						}
+						hi := o
+						if probPct > hi {
+							hi = probPct
+						}
+						lo := o
+						if probPct < lo {
+							lo = probPct
+						}
+						col := "rgba(0, 245, 155, 0.45)"
+						if probPct < o {
+							col = "rgba(255, 59, 107, 0.45)"
+						}
+						seen[t] = len(out.Candles)
+						out.Candles = append(out.Candles, CandlePoint{
+							Time:  t,
+							Open:  o,
+							High:  hi + 0.35,
+							Low:   lo - 0.35,
+							Close: probPct,
+						})
+						out.Volume = append(out.Volume, VolumePoint{
+							Time:  t,
+							Value: depthVal * 0.25,
+							Color: col,
+						})
+						prevClose = probPct
+					}
+				}
+			}
+		}
+		out.Markers = buildTradeMarkers(trades, tab)
+	}
+
+	if len(out.Candles) > 0 {
+		out.VWAP, out.EMA20 = computeOverlays(out.Candles, out.Volume)
+		out.OpenVal = out.Candles[0].Open
+		out.LastPrice = out.Candles[len(out.Candles)-1].Close
+		out.HighVal = out.Candles[0].High
+		out.LowVal = out.Candles[0].Low
+		for i, c := range out.Candles {
+			if c.High > out.HighVal {
+				out.HighVal = c.High
+			}
+			if c.Low < out.LowVal {
+				out.LowVal = c.Low
+			}
+			if i < len(out.Volume) {
+				out.VolumeSum += out.Volume[i].Value
+			}
+		}
+		base := out.InitialCapital
+		if tab != "EQUITY" {
+			base = out.OpenVal
+		}
+		if base > 0 {
+			out.ChangePct = ((out.LastPrice - base) / base) * 100.0
+		}
+	}
+	return out, nil
+}

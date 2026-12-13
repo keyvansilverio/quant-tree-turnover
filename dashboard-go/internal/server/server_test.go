@@ -72,10 +72,10 @@ func TestDashboardRoutesOWASPAndSSE(t *testing.T) {
 		t.Fatalf("expected 200 on /, got %d", rec.Code)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "Quant Tree Turnover") || !strings.Contains(body, "$10150.00") {
+	if !strings.Contains(body, "QTT-GBDT // AUTONOMOUS TRADER") || !strings.Contains(body, "$10150.00") {
 		t.Fatalf("missing SSR equity/title in index HTML")
 	}
-	if strings.Contains(body, "templ.Raw") || !strings.Contains(body, "initial_capital") {
+	if strings.Contains(body, "templ.Raw") || !strings.Contains(body, "candles") || !strings.Contains(body, "EQUITY") {
 		t.Fatalf("initial chart JSON not rendered cleanly into data-chart attribute")
 	}
 	if rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("X-Frame-Options") != "DENY" {
@@ -110,6 +110,25 @@ func TestDashboardRoutesOWASPAndSSE(t *testing.T) {
 	h.ServeHTTP(recDet, reqDet)
 	if recDet.Code != http.StatusOK || !strings.Contains(recDet.Body.String(), "ln(p_Up / p_Down)") {
 		t.Fatalf("unexpected decision inspector partial: %d %s", recDet.Code, recDet.Body.String())
+	}
+
+	// 3b. Chart series API for EQUITY and BTC-USD
+	for _, tab := range []string{"EQUITY", "BTC-USD"} {
+		reqChart := httptest.NewRequest(http.MethodGet, "http://example.com/api/v1/chart-series?tab="+tab, nil)
+		reqChart.RemoteAddr = "198.51.100.20:12345"
+		recChart := httptest.NewRecorder()
+		h.ServeHTTP(recChart, reqChart)
+		if recChart.Code != http.StatusOK {
+			t.Fatalf("expected 200 on /api/v1/chart-series?tab=%s, got %d", tab, recChart.Code)
+		}
+		var chartPayload map[string]any
+		if err := json.Unmarshal(recChart.Body.Bytes(), &chartPayload); err != nil {
+			t.Fatalf("invalid chart-series JSON for %s: %v", tab, err)
+		}
+		candles, ok := chartPayload["candles"].([]any)
+		if !ok || len(candles) == 0 {
+			t.Fatalf("expected non-empty candles for %s, got %v", tab, chartPayload["candles"])
+		}
 	}
 
 	// 4. Untrusted Host rejected with 400
@@ -164,21 +183,27 @@ func TestDashboardRoutesOWASPAndSSE(t *testing.T) {
 		t.Fatalf("unexpected SSE content-type: %s", resp.Header.Get("Content-Type"))
 	}
 	scanner := bufio.NewScanner(resp.Body)
-	sawKPIs := false
+	sawBook := false
+	sawTape := false
+	sawStrategies := false
 	sawChart := false
 	for scanner.Scan() {
 		line := scanner.Text()
-		if line == "event: kpis" {
-			sawKPIs = true
-		}
-		if line == "event: chart" {
+		switch line {
+		case "event: book":
+			sawBook = true
+		case "event: tape":
+			sawTape = true
+		case "event: strategies":
+			sawStrategies = true
+		case "event: chart":
 			sawChart = true
 		}
-		if sawKPIs && sawChart {
+		if sawBook && sawTape && sawStrategies && sawChart {
 			break
 		}
 	}
-	if !sawKPIs || !sawChart {
-		t.Fatalf("SSE stream missing expected events (kpis=%v, chart=%v)", sawKPIs, sawChart)
+	if !sawBook || !sawTape || !sawStrategies || !sawChart {
+		t.Fatalf("SSE stream missing expected events (book=%v, tape=%v, strategies=%v, chart=%v)", sawBook, sawTape, sawStrategies, sawChart)
 	}
 }

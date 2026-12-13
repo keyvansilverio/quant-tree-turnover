@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
+	"github.com/keyvansilverio/quant-tree-turnover/dashboard-go/internal/store"
 	"github.com/keyvansilverio/quant-tree-turnover/dashboard-go/internal/templates"
 )
 
@@ -32,21 +33,46 @@ func (s *Server) pushAllEvents(ctx context.Context, w http.ResponseWriter, flush
 	opps, _ := s.store.GetLatestOpportunities(ctx)
 	trades, _ := s.store.GetTrades(ctx, "", "", 60)
 	decisions, _ := s.store.GetRecentDecisions(ctx, 30)
+	modelRep, _ := s.store.GetLatestModelReport(ctx)
+	regStats, _ := s.store.GetRegimeTradeStats(ctx)
+
+	var latestDec *store.DecisionTraceRow
+	if len(decisions) > 0 {
+		latestDec = &decisions[0]
+	}
 
 	if html, err := renderSingleLine(ctx, templates.TopBarMeta(sum)); err == nil {
 		writeSSEEvent(w, "topbar", html)
 	}
+	if html, err := renderSingleLine(ctx, templates.TickerStrip(sum, opps)); err == nil {
+		writeSSEEvent(w, "ticker", html)
+	}
+	if html, err := renderSingleLine(ctx, templates.ChartOverlay(sum, latestDec)); err == nil {
+		writeSSEEvent(w, "chartoverlay", html)
+	}
+	if html, err := renderSingleLine(ctx, templates.TurnoverLadder(opps)); err == nil {
+		writeSSEEvent(w, "book", html)
+	}
+	if html, err := renderSingleLine(ctx, templates.TimeAndSalesTape(decisions)); err == nil {
+		writeSSEEvent(w, "tape", html)
+	}
+	if html, err := renderSingleLine(ctx, templates.StrategyEnginePanel(sum, modelRep, regStats)); err == nil {
+		writeSSEEvent(w, "strategies", html)
+	}
+	if html, err := renderSingleLine(ctx, templates.ExecutionFeed(trades)); err == nil {
+		writeSSEEvent(w, "executions", html)
+	}
+	if html, err := renderSingleLine(ctx, templates.PositionsAndFills(sum, trades, true)); err == nil {
+		writeSSEEvent(w, "positions", html)
+	}
+	if html, err := renderSingleLine(ctx, templates.SessionPnLBody(sum)); err == nil {
+		writeSSEEvent(w, "session", html)
+	}
+	if html, err := renderSingleLine(ctx, templates.SessionMetricsFooter(sum)); err == nil {
+		writeSSEEvent(w, "sessionkpis", html)
+	}
 	if html, err := renderSingleLine(ctx, templates.KPIGrid(sum)); err == nil {
 		writeSSEEvent(w, "kpis", html)
-	}
-	if html, err := renderSingleLine(ctx, templates.OpportunitiesTable(opps)); err == nil {
-		writeSSEEvent(w, "opportunities", html)
-	}
-	if html, err := renderSingleLine(ctx, templates.TradesTable(trades, true)); err == nil {
-		writeSSEEvent(w, "trades", html)
-	}
-	if html, err := renderSingleLine(ctx, templates.DecisionsList(decisions)); err == nil {
-		writeSSEEvent(w, "decisions", html)
 	}
 	writeSSEEvent(w, "chart", s.buildChartJSON(ctx))
 	flusher.Flush()

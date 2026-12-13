@@ -77,6 +77,7 @@ func New(cfg Config) *Server {
 	mux.HandleFunc("GET /api/v1/decisions", s.handleAPIDecisions)
 	mux.HandleFunc("GET /api/v1/model", s.handleAPIModel)
 	mux.HandleFunc("GET /api/v1/backtest", s.handleAPIBacktest)
+	mux.HandleFunc("GET /api/v1/chart-series", s.handleAPIChartSeries)
 
 	// HTMX Partials
 	mux.HandleFunc("GET /partials/kpis", s.handlePartialKPIs)
@@ -140,18 +141,13 @@ func parseLimit(r *http.Request, def, maxVal int) int {
 }
 
 func (s *Server) buildChartJSON(ctx context.Context) string {
-	eq, _ := s.store.GetEquityHistory(ctx, 300)
-	trades, _ := s.store.GetTrades(ctx, "", "", 60)
-	payload := struct {
-		Equity []store.CapitalState `json:"equity"`
-		Trades []store.TradeRecord  `json:"trades"`
-	}{
-		Equity: eq,
-		Trades: trades,
+	payload, err := s.store.GetChartSeries(ctx, "EQUITY", 240)
+	if err != nil {
+		return `{"tab":"EQUITY","candles":[],"vwap":[],"ema20":[],"volume":[],"markers":[],"equity":[]}`
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
-		return `{"equity":[],"trades":[]}`
+		return `{"tab":"EQUITY","candles":[],"vwap":[],"ema20":[],"volume":[],"markers":[],"equity":[]}`
 	}
 	return string(b)
 }
@@ -164,6 +160,13 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	decisions, _ := s.store.GetRecentDecisions(ctx, 30)
 	modelRep, _ := s.store.GetLatestModelReport(ctx)
 	btRep, _ := s.store.GetLatestBacktestReport(ctx)
+	regStats, _ := s.store.GetRegimeTradeStats(ctx)
+	chartSeries, _ := s.store.GetChartSeries(ctx, "EQUITY", 240)
+	chartBytes, err := json.Marshal(chartSeries)
+	chartJSON := `{"tab":"EQUITY","candles":[],"vwap":[],"ema20":[],"volume":[],"markers":[],"equity":[]}`
+	if err == nil {
+		chartJSON = string(chartBytes)
+	}
 
 	var selected *store.DecisionTraceRow
 	if len(decisions) > 0 {
@@ -178,7 +181,9 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		SelectedDecision: selected,
 		ModelReport:      modelRep,
 		BacktestReport:   btRep,
-		InitialChartJSON: s.buildChartJSON(ctx),
+		RegimeStats:      regStats,
+		ChartSeries:      chartSeries,
+		InitialChartJSON: chartJSON,
 	}
 	renderTempl(w, ctx, templates.DashboardPage(view))
 }
@@ -279,6 +284,25 @@ func (s *Server) handleAPIBacktest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, rep)
 }
 
+func (s *Server) handleAPIChartSeries(w http.ResponseWriter, r *http.Request) {
+	tab := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("tab")))
+	switch tab {
+	case "", "EQUITY", "BTC-USD", "ETH-USD", "SOL-USD":
+		if tab == "" {
+			tab = "EQUITY"
+		}
+	default:
+		tab = "EQUITY"
+	}
+	limit := parseLimit(r, 240, 1000)
+	payload, err := s.store.GetChartSeries(r.Context(), tab, limit)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"detail": "database error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
 func (s *Server) handlePartialKPIs(w http.ResponseWriter, r *http.Request) {
 	sum, _ := s.store.GetSummary(r.Context(), s.cfg.DefaultEvalsPerHour)
 	renderTempl(w, r.Context(), templates.KPIGrid(sum))
@@ -293,8 +317,9 @@ func (s *Server) handlePartialTrades(w http.ResponseWriter, r *http.Request) {
 	status := strings.TrimSpace(r.URL.Query().Get("status"))
 	asset := strings.TrimSpace(r.URL.Query().Get("asset"))
 	trades, _ := s.store.GetTrades(r.Context(), status, asset, 60)
+	sum, _ := s.store.GetSummary(r.Context(), s.cfg.DefaultEvalsPerHour)
 	sseLive := status == "" && asset == ""
-	renderTempl(w, r.Context(), templates.TradesTable(trades, sseLive))
+	renderTempl(w, r.Context(), templates.PositionsAndFills(sum, trades, sseLive))
 }
 
 func (s *Server) handlePartialDecisions(w http.ResponseWriter, r *http.Request) {
