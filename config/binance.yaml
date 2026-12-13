@@ -1,0 +1,63 @@
+mode: binance
+
+engine:
+  initial_capital: 100.0
+  evals_per_hour: 120
+  fee_rate: 0.001
+  fixed_fee: 0.0
+  settlement_delay_sec: 3.0
+  min_edge: 0.015
+  min_score: 0.15
+  max_spread_bps: 250.0
+  min_book_depth_usd: 50.0
+  kelly_fraction: 0.25
+  max_position_pct: 0.25
+  max_asset_exposure_pct: 0.50
+  max_utilization_pct: 0.90
+  max_book_depth_fraction: 0.35
+  max_daily_drawdown_pct: 0.20
+  min_order_usd: 11.0
+
+model:
+  n_estimators: 60
+  learning_rate: 0.08
+  max_depth: 3
+  min_samples_leaf: 25
+  l2_reg: 2.0
+  subsample: 0.85
+  calibration_method: platt
+  regime_blend_weight: 0.65
+  min_regime_samples: 150
+  artifact_path: artifacts/model_binance.json
+
+data:
+  assets:
+    - BTC-USD
+    - ETH-USD
+    - SOL-USD
+  market_durations_sec:
+    - 300
+    - 900
+    - 1800
+  train_hours: 48.0
+  backtest_hours: 24.0
+  db_path: data/qtt_binance.db
+  decision_trace_path: logs/binance_decision_trace.jsonl
+  feed_mode: binance_spot
+
+binance:
+  enabled: true
+  testnet: false
+  live_trading: false
+  spot_long_only: true
+  quote_asset: USDT
+  symbols:
+    - BTCUSDT
+    - ETHUSDT
+    - SOLUSDT
+  max_order_usdt: 25.0
+  min_order_usdt: 11.0
+  max_total_exposure_usdt: 100.0
+  max_daily_loss_usdt: 20.0
+  recv_window_ms: 5000
+  request_timeout_sec: 8.0

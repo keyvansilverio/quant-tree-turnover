@@ -18,7 +18,6 @@ from quant_tree_turnover.data.storage import DecisionTraceLogger, StateStore
 from quant_tree_turnover.engine.allocator import CapitalAllocator
 from quant_tree_turnover.engine.broker import (
     ExecutionBroker,
-    PaperBroker,
     position_to_trade_record,
 )
 from quant_tree_turnover.engine.scoring import CapitalTurnoverScorer
@@ -160,7 +159,11 @@ class TradingEngine:
         self.trace_logger = trace_logger
 
         self.feature_extractor = FeatureExtractor(config.regimes)
-        self.scorer = CapitalTurnoverScorer(config.engine, config.regimes)
+        self.scorer = CapitalTurnoverScorer(
+            config.engine,
+            config.regimes,
+            spot_long_only=bool(config.binance.enabled and config.binance.spot_long_only),
+        )
         self.allocator = CapitalAllocator(config.engine, config.regimes)
 
         self.cycle_id: int = 0
@@ -192,7 +195,7 @@ class TradingEngine:
             cycle_time = now
             self._settle_and_release(cycle_time)
             snapshots = self.feed.next_snapshots()
-        elif isinstance(self.broker, PaperBroker) and getattr(self.feed, "_live_enabled", False):
+        elif getattr(self.feed, "_live_enabled", False):
             cycle_time = datetime.now(UTC)
             self._settle_and_release(cycle_time)
             snapshots = self.feed.next_snapshots()

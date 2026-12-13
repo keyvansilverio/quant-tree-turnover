@@ -7,13 +7,23 @@ from pathlib import Path
 
 import click
 import uvicorn
+from dotenv import load_dotenv
 from rich.console import Console
 from rich.table import Table
 
 from quant_tree_turnover.config import AppConfig, load_config
+from quant_tree_turnover.data.binance_feed import (
+    BinanceSpotFeed,
+    build_binance_training_cycles,
+)
 from quant_tree_turnover.data.feeds import PolymarketCLOBFeedStub, SimulatedMarketFeed
 from quant_tree_turnover.data.storage import DecisionTraceLogger, StateStore
 from quant_tree_turnover.engine.backtest import Backtester
+from quant_tree_turnover.engine.binance_broker import (
+    BinanceAPIError,
+    BinanceSpotBroker,
+    BinanceSpotClient,
+)
 from quant_tree_turnover.engine.broker import PaperBroker, SimulatedBroker
 from quant_tree_turnover.engine.loop import TradingEngine
 from quant_tree_turnover.ml.regime_model import RegimeAwareEnsemble
@@ -82,6 +92,7 @@ def _print_backtest_report(title: str, report: BacktestReport) -> None:
 @click.group()
 def main() -> None:
     """Quant Tree Turnover (`qtt`) CLI for GBDT training, backtesting, paper trading, and UI."""
+    load_dotenv()
 
 
 @main.command()
@@ -261,6 +272,212 @@ def dashboard(config_path: str | None, host: str | None, port: int | None) -> No
     bind_port = port or cfg.dashboard.port
     app = create_app(config=cfg)
     uvicorn.run(app, host=bind_host, port=bind_port)
+
+
+@main.command("binance-status")
+@click.option(
+    "--config",
+    "config_path",
+    type=click.Path(dir_okay=False),
+    default=None,
+    help="YAML config path.",
+)
+def binance_status(config_path: str | None) -> None:
+    """Verify Binance API credentials, Spot balances, symbol filters, and /order/test."""
+    cfg = load_config(config_path=config_path, mode="binance")
+    client = BinanceSpotClient(
+        testnet=cfg.binance.testnet,
+        recv_window_ms=cfg.binance.recv_window_ms,
+        timeout_sec=cfg.binance.request_timeout_sec,
+    )
+    try:
+        offset_ms = client.sync_server_time()
+        env_name = "TESTNET" if cfg.binance.testnet else "MAINNET"
+        console.print(f"[cyan]Binance {env_name} reachable[/cyan] (clock offset={offset_ms} ms)")
+
+        for sym in cfg.binance.symbols:
+            flt = client.get_symbol_filters(sym)
+            price = client.get_symbol_price(sym)
+            console.print(
+                f"  {sym}: spot=${price:,.2f} | stepSize={flt.step_size} "
+                f"| minNotional={flt.min_notional} {flt.quote_asset}"
+            )
+
+        if not client.has_credentials():
+            console.print(
+                "[yellow]BINANCE_API_KEY / BINANCE_API_SECRET not set in .env; "
+                "public endpoints OK, authenticated check skipped.[/yellow]"
+            )
+            return
+
+        acct = client.get_account()
+        can_trade = bool(acct.get("canTrade", False))
+        console.print(
+            f"[green]Authenticated![/green] canTrade={can_trade} "
+            f"accountType={acct.get('accountType')}"
+        )
+        balances = [
+            (b["asset"], float(b["free"]), float(b["locked"]))
+            for b in acct.get("balances", [])
+            if float(b["free"]) > 0 or float(b["locked"]) > 0
+        ]
+        for asset, free_v, locked_v in balances[:15]:
+            console.print(f"  Balance {asset}: free={free_v:.8f}, locked={locked_v:.8f}")
+
+        client.place_market_buy_quote(
+            cfg.binance.symbols[0],
+            cfg.binance.min_order_usdt,
+            dry_run=True,
+        )
+        console.print("[green]POST /api/v3/order/test ($0 validation) passed![/green]")
+    except BinanceAPIError as exc:
+        raise click.ClickException(str(exc)) from exc
+    finally:
+        client.close()
+
+
+@main.command("train-binance")
+@click.option(
+    "--config",
+    "config_path",
+    type=click.Path(dir_okay=False),
+    default=None,
+    help="YAML config path.",
+)
+@click.option(
+    "--hours",
+    type=float,
+    default=48.0,
+    show_default=True,
+    help="Hours of real Binance 1m klines to fetch and train on.",
+)
+def train_binance(config_path: str | None, hours: float) -> None:
+    """Fetch real Binance Spot 1m klines and train + calibrate the GBDT ensemble."""
+    cfg = load_config(config_path=config_path, mode="binance")
+    cfg.data.train_hours = hours
+    console.print(
+        f"[cyan]Fetching {hours:.1f}h of real Binance klines for "
+        f"{', '.join(cfg.binance.symbols)}...[/cyan]"
+    )
+    cycles = build_binance_training_cycles(cfg, hours=hours)
+    ensemble, report = train_model(cfg, snapshots_by_cycle=cycles)
+
+    store = StateStore(cfg.data.db_path)
+    try:
+        store.save_training_report(report)
+        test_split = cycles[int(len(cycles) * 0.8) :]
+        if test_split:
+            runner = Backtester(cfg, model=ensemble, store=store)
+            bt = runner.run(snapshots_by_cycle=test_split, evals_per_hour=60)
+            _print_backtest_report("Quant Tree Turnover — Binance OOS Validation", bt)
+    finally:
+        del ensemble
+        store.close()
+    _print_training_report(report)
+
+
+@main.command("binance")
+@click.option(
+    "--config",
+    "config_path",
+    type=click.Path(dir_okay=False),
+    default=None,
+    help="YAML config path.",
+)
+@click.option(
+    "--live",
+    is_flag=True,
+    default=False,
+    help="Submit real Spot MARKET orders (/api/v3/order) instead of /order/test dry-run.",
+)
+@click.option("--max-order-usdt", type=float, default=None, help="Max USDT per single order.")
+@click.option("--max-exposure-usdt", type=float, default=None, help="Max open USDT exposure.")
+@click.option("--max-daily-loss-usdt", type=float, default=None, help="Daily loss circuit breaker.")
+@click.option("--evals-per-hour", type=int, default=None, help="Decision cycles per hour.")
+@click.option("--max-cycles", type=int, default=None, help="Stop after N cycles.")
+def binance_run(
+    config_path: str | None,
+    live: bool,
+    max_order_usdt: float | None,
+    max_exposure_usdt: float | None,
+    max_daily_loss_usdt: float | None,
+    evals_per_hour: int | None,
+    max_cycles: int | None,
+) -> None:
+    """Run live Binance Spot trading (or safe /order/test dry-run) with real order books."""
+    cfg = load_config(config_path=config_path, mode="binance")
+    cfg.binance.enabled = True
+    if live:
+        cfg.binance.live_trading = True
+    if max_order_usdt is not None:
+        cfg.binance.max_order_usdt = max_order_usdt
+    if max_exposure_usdt is not None:
+        cfg.binance.max_total_exposure_usdt = max_exposure_usdt
+    if max_daily_loss_usdt is not None:
+        cfg.binance.max_daily_loss_usdt = max_daily_loss_usdt
+    if evals_per_hour is not None:
+        cfg.engine.evals_per_hour = evals_per_hour
+
+    client = BinanceSpotClient(
+        testnet=cfg.binance.testnet,
+        recv_window_ms=cfg.binance.recv_window_ms,
+        timeout_sec=cfg.binance.request_timeout_sec,
+    )
+    if cfg.binance.live_trading and not client.has_credentials():
+        client.close()
+        raise click.ClickException(
+            "BINANCE_API_KEY and BINANCE_API_SECRET are required when --live is enabled."
+        )
+
+    if client.has_credentials():
+        client.sync_server_time()
+        real_usdt = client.get_free_balance(cfg.binance.quote_asset)
+        cfg.engine.initial_capital = max(
+            cfg.binance.min_order_usdt,
+            min(real_usdt, cfg.binance.max_total_exposure_usdt),
+        )
+        console.print(
+            f"[green]Synced Binance {cfg.binance.quote_asset} balance: "
+            f"{real_usdt:.2f} (active cap={cfg.engine.initial_capital:.2f} USDT)[/green]"
+        )
+    else:
+        cfg.engine.initial_capital = cfg.binance.max_total_exposure_usdt
+
+    store = StateStore(cfg.data.db_path)
+    trace_logger = DecisionTraceLogger(cfg.data.decision_trace_path)
+    feed = BinanceSpotFeed(cfg)
+    try:
+        artifact = Path(cfg.model.artifact_path)
+        if artifact.exists():
+            model = RegimeAwareEnsemble.load(artifact)
+        else:
+            console.print("[yellow]Training Binance model from real historical klines...[/yellow]")
+            cycles = build_binance_training_cycles(cfg, hours=cfg.data.train_hours)
+            model, report = train_model(cfg, snapshots_by_cycle=cycles)
+            store.save_training_report(report)
+
+        broker = BinanceSpotBroker(cfg, client)
+        engine = TradingEngine(
+            config=cfg,
+            model=model,
+            feed=feed,
+            broker=broker,
+            store=store,
+            trace_logger=trace_logger,
+        )
+        mode_tag = "LIVE REAL ORDERS" if cfg.binance.live_trading else "DRY-RUN (/order/test)"
+        net_tag = "TESTNET" if cfg.binance.testnet else "MAINNET"
+        console.print(
+            f"[cyan]Starting Binance Spot ({net_tag} · {mode_tag} · "
+            f"maxOrder={cfg.binance.max_order_usdt} USDT · "
+            f"maxExposure={cfg.binance.max_total_exposure_usdt} USDT · "
+            f"maxDailyLoss={cfg.binance.max_daily_loss_usdt} USDT)[/cyan]"
+        )
+        engine.run_paper_loop(max_cycles=max_cycles)
+    finally:
+        feed.close()
+        client.close()
+        store.close()
 
 
 if __name__ == "__main__":

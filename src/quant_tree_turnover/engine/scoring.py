@@ -15,9 +15,15 @@ from quant_tree_turnover.models.schemas import (
 class CapitalTurnoverScorer:
     """Scores binary Up/Down opportunities by expected return per unit capital-hour."""
 
-    def __init__(self, engine_cfg: EngineConfig, regime_cfg: RegimeParamConfig) -> None:
+    def __init__(
+        self,
+        engine_cfg: EngineConfig,
+        regime_cfg: RegimeParamConfig,
+        spot_long_only: bool = False,
+    ) -> None:
         self.engine_cfg = engine_cfg
         self.regime_cfg = regime_cfg
+        self.spot_long_only = spot_long_only
         self._regime_edge_mults: dict[VolatilityRegime, float] = {
             VolatilityRegime.LOW_VOL: regime_cfg.low_vol_min_edge_mult,
             VolatilityRegime.NORMAL_VOL: regime_cfg.normal_vol_min_edge_mult,
@@ -59,7 +65,9 @@ class CapitalTurnoverScorer:
 
         eligible = False
         skip_reason: str | None = None
-        if entry_cost >= snapshot.payoff:
+        if self.spot_long_only and side == Side.DOWN:
+            skip_reason = "spot_long_only"
+        elif entry_cost >= snapshot.payoff:
             skip_reason = "cost_exceeds_payoff"
         elif edge <= 0.0:
             skip_reason = "negative_edge"

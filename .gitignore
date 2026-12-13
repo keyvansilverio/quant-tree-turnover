@@ -29,6 +29,7 @@ ENV/
 /data/
 /logs/
 /artifacts/
+dashboard-go/bin/
 
 # Testing, linting & caches
 .pytest_cache/

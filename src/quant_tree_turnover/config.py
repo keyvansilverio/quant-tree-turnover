@@ -94,6 +94,23 @@ class DashboardConfig(BaseModel):
     max_body_bytes: int = Field(default=1_048_576, ge=1024)
 
 
+class BinanceConfig(BaseModel):
+    """Binance Spot execution, testnet toggle, and hard USDT safety limits."""
+
+    enabled: bool = Field(default=False)
+    testnet: bool = Field(default=False)
+    live_trading: bool = Field(default=False)
+    spot_long_only: bool = Field(default=True)
+    quote_asset: str = Field(default="USDT")
+    symbols: list[str] = Field(default_factory=lambda: ["BTCUSDT", "ETHUSDT", "SOLUSDT"])
+    max_order_usdt: float = Field(default=25.0, gt=0.0)
+    min_order_usdt: float = Field(default=11.0, gt=0.0)
+    max_total_exposure_usdt: float = Field(default=100.0, gt=0.0)
+    max_daily_loss_usdt: float = Field(default=20.0, gt=0.0)
+    recv_window_ms: int = Field(default=5000, ge=1000, le=60000)
+    request_timeout_sec: float = Field(default=8.0, gt=0.5, le=30.0)
+
+
 class AppConfig(BaseModel):
     """Top-level configuration container."""
 
@@ -103,6 +120,7 @@ class AppConfig(BaseModel):
     model: ModelConfig = Field(default_factory=ModelConfig)
     data: DataConfig = Field(default_factory=DataConfig)
     dashboard: DashboardConfig = Field(default_factory=DashboardConfig)
+    binance: BinanceConfig = Field(default_factory=BinanceConfig)
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -145,6 +163,13 @@ def _apply_env_overrides(raw: dict[str, Any]) -> dict[str, Any]:
             "dashboard.trusted_hosts",
             lambda v: [item.strip() for item in v.split(",") if item.strip()],
         ),
+        ("BINANCE_ENABLED",): ("binance.enabled", _parse_bool),
+        ("BINANCE_TESTNET",): ("binance.testnet", _parse_bool),
+        ("BINANCE_LIVE_TRADING",): ("binance.live_trading", _parse_bool),
+        ("BINANCE_MAX_ORDER_USDT",): ("binance.max_order_usdt", float),
+        ("BINANCE_MIN_ORDER_USDT",): ("binance.min_order_usdt", float),
+        ("BINANCE_MAX_TOTAL_EXPOSURE_USDT",): ("binance.max_total_exposure_usdt", float),
+        ("BINANCE_MAX_DAILY_LOSS_USDT",): ("binance.max_daily_loss_usdt", float),
     }
 
     updated = dict(raw)
