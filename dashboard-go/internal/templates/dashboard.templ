@@ -1,0 +1,107 @@
+package templates
+
+templ DashboardPage(v DashboardView) {
+	@Layout("Quant Tree Turnover — Institutional Terminal") {
+		<div class="shell">
+			<header class="topbar">
+				<div class="brand">
+					<div class="brand-mark mono">QTT</div>
+					<div>
+						<div class="brand-title">Quant Tree Turnover</div>
+						<div class="brand-sub">High-Frequency GBDT · Capital Turnover Allocator · Go + HTMX + SSE</div>
+					</div>
+				</div>
+				@TopBarMeta(v.Summary)
+			</header>
+
+			@KPIGrid(v.Summary)
+
+			<section class="grid-charts">
+				<div class="panel">
+					<div class="panel-head">
+						<span class="panel-title">Equity Curve &amp; Execution Markers</span>
+						<span class="panel-sub">TradingView Lightweight Charts · Live SSE</span>
+					</div>
+					<div class="panel-body">
+						<div id="equity-chart" class="chart-box"></div>
+					</div>
+				</div>
+				<div class="panel">
+					<div class="panel-head">
+						<span class="panel-title">Capital Utilization (%)</span>
+						<span class="panel-sub">Free vs Locked Capital Efficiency</span>
+					</div>
+					<div class="panel-body">
+						<div id="utilization-chart" class="chart-box-sm"></div>
+					</div>
+				</div>
+			</section>
+
+			<section class="grid-main">
+				<div class="panel">
+					<div class="panel-head">
+						<span class="panel-title">Capital Turnover Ranking</span>
+						<span class="panel-sub mono">Score_s = (p_s·payoff − C_s) / (C_s·τ_s)</span>
+					</div>
+					@OpportunitiesTable(v.Opportunities)
+				</div>
+
+				<div class="panel">
+					<div class="panel-head">
+						<span class="panel-title">Active &amp; Historical Trades</span>
+						<form
+							class="filters"
+							hx-get="/partials/trades"
+							hx-target="#trades-body"
+							hx-swap="outerHTML"
+							hx-trigger="change"
+						>
+							<select name="status" class="filter-select" aria-label="Filter trade status">
+								<option value="">All Status</option>
+								<option value="OPEN">OPEN</option>
+								<option value="SETTLED">SETTLED</option>
+							</select>
+							<select name="asset" class="filter-select" aria-label="Filter asset">
+								<option value="">All Assets</option>
+								<option value="BTC-USD">BTC-USD</option>
+								<option value="ETH-USD">ETH-USD</option>
+								<option value="SOL-USD">SOL-USD</option>
+							</select>
+						</form>
+					</div>
+					@TradesTable(v.Trades, true)
+				</div>
+			</section>
+
+			<section class="grid-bottom">
+				<div class="panel">
+					<div class="panel-head">
+						<span class="panel-title">GBDT Decision Traces</span>
+						<span class="panel-sub">Click any row to inspect F0 + η·Σf_m(x)</span>
+					</div>
+					@DecisionsList(v.Decisions)
+					<div id="decision-inspector" class="panel-body">
+						@DecisionInspector(v.SelectedDecision)
+					</div>
+				</div>
+
+				<div class="panel">
+					<div class="panel-head">
+						<span class="panel-title">Model Calibration &amp; Regimes</span>
+						<span class="panel-sub">OOS Reliability &amp; Feature Importance</span>
+					</div>
+					<div
+						id="model-diagnostics"
+						class="panel-body"
+						hx-get="/partials/model"
+						hx-trigger="every 30s"
+						hx-swap="innerHTML"
+					>
+						@ModelDiagnostics(v.ModelReport, v.BacktestReport)
+					</div>
+				</div>
+			</section>
+		</div>
+		<div id="initial-chart-data" data-chart={ v.InitialChartJSON } hidden></div>
+	}
+}

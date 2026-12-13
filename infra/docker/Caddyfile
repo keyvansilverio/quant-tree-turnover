@@ -16,6 +16,7 @@
 	}
 
 	reverse_proxy qtt-dashboard:8000 {
+		flush_interval -1
 		header_up X-Real-IP {remote_host}
 		health_uri /health/ready
 		health_interval 15s
