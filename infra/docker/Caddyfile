@@ -1,0 +1,24 @@
+{$SITE_ADDRESS::80} {
+	request_body {
+		max_size 1MB
+	}
+
+	header {
+		-Server
+		-X-Powered-By
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(), camera=(), microphone=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'"
+		X-Permitted-Cross-Domain-Policies "none"
+	}
+
+	reverse_proxy qtt-dashboard:8000 {
+		header_up X-Real-IP {remote_host}
+		health_uri /health/ready
+		health_interval 15s
+		health_timeout 5s
+	}
+}

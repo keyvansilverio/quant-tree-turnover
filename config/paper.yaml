@@ -1,0 +1,17 @@
+mode: paper
+
+engine:
+  evals_per_hour: 120
+  kelly_fraction: 0.25
+  min_edge: 0.015
+  min_score: 0.10
+
+data:
+  feed_mode: simulated
+  db_path: data/qtt_state.db
+  decision_trace_path: logs/decision_trace.jsonl
+
+dashboard:
+  host: 127.0.0.1
+  port: 8000
+  app_env: development

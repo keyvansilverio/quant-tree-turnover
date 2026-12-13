@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quant Tree Turnover — Institutional Terminal</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Status Bar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <span class="brand-mark" aria-hidden="true">QTT</span>
+        <div class="brand-copy">
+          <h1>Quant Tree Turnover</h1>
+          <span class="brand-sub">GBDT Log-Odds &amp; Capital Velocity Engine</span>
+        </div>
+      </div>
+
+      <div class="topbar-telemetry">
+        <div class="status-pill" id="ws-status-pill" title="Live WebSocket stream status">
+          <span class="status-dot" id="ws-status-dot"></span>
+          <span id="ws-status-text">CONNECTING</span>
+        </div>
+
+        <div class="regime-pill regime-normal" id="regime-pill" title="Active Volatility Regime">
+          <span class="pill-label">REGIME</span>
+          <span class="pill-value" id="regime-value">NORMAL_VOL</span>
+        </div>
+
+        <div class="cadence-pill" title="Evaluation cadence">
+          <span class="pill-label">CADENCE</span>
+          <span class="pill-value mono" id="cadence-value">0.0 evals/hr</span>
+        </div>
+
+        <div class="capital-bar-wrap" title="Free vs Locked Capital Utilization">
+          <div class="capital-bar-labels">
+            <span class="mono">FREE <strong id="bar-free-val">$0.00</strong></span>
+            <span class="mono">LOCKED <strong id="bar-locked-val">$0.00</strong> (<span id="bar-util-pct">0.0%</span>)</span>
+          </div>
+          <div class="capital-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="capital-progressbar">
+            <div class="capital-bar-locked" id="capital-bar-locked"></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dashboard Content -->
+    <main class="dashboard-grid">
+      <!-- KPI Strip -->
+      <section class="kpi-strip" aria-label="Key Performance Indicators">
+        <article class="kpi-card">
+          <span class="kpi-label">Total Equity</span>
+          <span class="kpi-value mono" id="kpi-total-equity">$0.00</span>
+          <span class="kpi-sub mono" id="kpi-open-positions">0 open positions</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Realized PnL</span>
+          <span class="kpi-value mono" id="kpi-realized-pnl">$0.00</span>
+          <span class="kpi-sub mono" id="kpi-total-trades">0 settled trades</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Utilization %</span>
+          <span class="kpi-value mono" id="kpi-utilization">0.0%</span>
+          <span class="kpi-sub mono" id="kpi-free-capital">Free: $0.00</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Capital Turnover</span>
+          <span class="kpi-value mono" id="kpi-turnover">0.00x</span>
+          <span class="kpi-sub mono" id="kpi-locked-capital">Locked: $0.00</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Win Rate</span>
+          <span class="kpi-value mono" id="kpi-win-rate">0.0%</span>
+          <span class="kpi-sub mono" id="kpi-win-loss">0W / 0L</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Avg Trade PnL</span>
+          <span class="kpi-value mono" id="kpi-avg-pnl">$0.00</span>
+          <span class="kpi-sub mono" id="kpi-bt-sharpe">BT Sharpe: --</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Brier / ECE</span>
+          <span class="kpi-value mono" id="kpi-brier-ece">0.0000 / 0.0000</span>
+          <span class="kpi-sub mono" id="kpi-model-trees">Calibrated GBDT</span>
+        </article>
+      </section>
+
+      <!-- Charts Row 1: Equity Curve + Free vs Locked Capital -->
+      <section class="panel panel-wide">
+        <div class="panel-header">
+          <div>
+            <h2>Equity Curve &amp; Drawdown Trajectory</h2>
+            <p class="panel-subtitle">Real-time total equity and cumulative realized PnL across decision cycles</p>
+          </div>
+          <span class="panel-badge mono" id="equity-points-badge">0 pts</span>
+        </div>
+        <div class="chart-container" id="equity-chart-container">
+          <svg id="equity-chart" class="chart-svg" viewBox="0 0 760 240" preserveAspectRatio="none" role="img" aria-label="Equity curve chart"></svg>
+          <div class="chart-tooltip hidden" id="equity-tooltip"></div>
+        </div>
+      </section>
+
+      <section class="panel panel-medium">
+        <div class="panel-header">
+          <div>
+            <h2>Free vs Locked Capital Utilization</h2>
+            <p class="panel-subtitle">Stacked capital deployment across active binary settlements</p>
+          </div>
+          <span class="panel-badge mono" id="utilization-badge">0.0% util</span>
+        </div>
+        <div class="chart-container" id="capital-chart-container">
+          <svg id="capital-chart" class="chart-svg" viewBox="0 0 520 240" preserveAspectRatio="none" role="img" aria-label="Free vs locked capital stacked chart"></svg>
+          <div class="chart-tooltip hidden" id="capital-tooltip"></div>
+        </div>
+      </section>
+
+      <!-- Charts Row 2: Calibration Reliability Curve + Feature Importance -->
+      <section class="panel panel-half">
+        <div class="panel-header">
+          <div>
+            <h2>Calibration Reliability Curve</h2>
+            <p class="panel-subtitle">Empirical frequency vs calibrated predicted probability (dashed = ideal)</p>
+          </div>
+          <span class="panel-badge mono" id="calibration-badge">ECE --</span>
+        </div>
+        <div class="chart-container" id="reliability-chart-container">
+          <svg id="reliability-chart" class="chart-svg" viewBox="0 0 520 240" preserveAspectRatio="none" role="img" aria-label="Calibration reliability curve"></svg>
+          <div class="chart-tooltip hidden" id="reliability-tooltip"></div>
+        </div>
+      </section>
+
+      <section class="panel panel-half">
+        <div class="panel-header">
+          <div>
+            <h2>GBDT Feature Importances</h2>
+            <p class="panel-subtitle">Normalized gain split share across active ensemble trees</p>
+          </div>
+          <span class="panel-badge mono" id="features-badge">Top features</span>
+        </div>
+        <div class="chart-container" id="importance-chart-container">
+          <svg id="importance-chart" class="chart-svg" viewBox="0 0 520 240" preserveAspectRatio="none" role="img" aria-label="Feature importance bar chart"></svg>
+          <div class="chart-tooltip hidden" id="importance-tooltip"></div>
+        </div>
+      </section>
+
+      <!-- Live Capital Turnover Ranking Table -->
+      <section class="panel panel-full">
+        <div class="panel-header">
+          <div>
+            <h2>Live Capital Turnover Ranking</h2>
+            <p class="panel-subtitle mono">Score<sub>s</sub> = (p<sub>s</sub> &middot; payoff &minus; C<sub>s</sub>) / (C<sub>s</sub> &middot; &tau;<sub>s</sub>)</p>
+          </div>
+          <span class="panel-badge mono" id="opportunities-count-badge">0 opportunities</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Asset</th>
+                <th>Market</th>
+                <th>Side</th>
+                <th class="num">p<sub>win</sub></th>
+                <th class="num">C<sub>s</sub></th>
+                <th class="num">&tau;<sub>s</sub> (hr)</th>
+                <th class="num">Edge</th>
+                <th class="num">Score<sub>s</sub></th>
+                <th>Status / Reason</th>
+              </tr>
+            </thead>
+            <tbody id="opportunities-tbody">
+              <tr>
+                <td colspan="9" class="empty-cell">Waiting for cycle opportunities...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Active & Settled Trades Table -->
+      <section class="panel panel-wide">
+        <div class="panel-header">
+          <div>
+            <h2>Active &amp; Settled Trades</h2>
+            <p class="panel-subtitle">Order executions, settlement state, and realized binary payoffs</p>
+          </div>
+          <div class="filter-controls">
+            <label class="filter-field">
+              <span>Status</span>
+              <select id="filter-status">
+                <option value="">All</option>
+                <option value="OPEN">OPEN</option>
+                <option value="SETTLED">SETTLED</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span>Asset</span>
+              <select id="filter-asset">
+                <option value="">All</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="table-wrap table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Trade ID</th>
+                <th>Asset</th>
+                <th>Side</th>
+                <th class="num">Entry</th>
+                <th class="num">Cost</th>
+                <th class="num">Score</th>
+                <th>Regime</th>
+                <th>Status</th>
+                <th>Outcome</th>
+                <th class="num">Realized PnL</th>
+              </tr>
+            </thead>
+            <tbody id="trades-tbody">
+              <tr>
+                <td colspan="10" class="empty-cell">No trades recorded yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Decision Trace Inspector Panel -->
+      <section class="panel panel-medium">
+        <div class="panel-header">
+          <div>
+            <h2>Decision Trace Inspector</h2>
+            <p class="panel-subtitle mono">ln(p<sub>Up</sub>/p<sub>Down</sub>) = F<sub>0</sub> + &eta; &middot; &Sigma;f<sub>m</sub>(x)</p>
+          </div>
+          <select id="trace-selector" class="trace-select" aria-label="Select decision trace"></select>
+        </div>
+        <div class="trace-inspector" id="trace-inspector">
+          <div class="trace-formula-box">
+            <div class="formula-row">
+              <span class="formula-label">F<sub>0</sub> (Base Log-Odds)</span>
+              <span class="formula-val mono" id="trace-f0">0.0000</span>
+            </div>
+            <div class="formula-row">
+              <span class="formula-label">&eta; (Learning Rate)</span>
+              <span class="formula-val mono" id="trace-eta">0.0000</span>
+            </div>
+            <div class="formula-row">
+              <span class="formula-label">&Sigma; f<sub>m</sub>(x) (Tree Sum)</span>
+              <span class="formula-val mono" id="trace-treesum">0.0000</span>
+            </div>
+            <div class="formula-row formula-highlight">
+              <span class="formula-label">Raw Log-Odds F(x)</span>
+              <span class="formula-val mono" id="trace-raw-log-odds">0.0000</span>
+            </div>
+            <div class="formula-row">
+              <span class="formula-label">Calibrated p<sub>Up</sub> / p<sub>Down</sub></span>
+              <span class="formula-val mono" id="trace-probs">0.5000 / 0.5000</span>
+            </div>
+            <div class="formula-row">
+              <span class="formula-label">Selected Score<sub>s</sub></span>
+              <span class="formula-val mono" id="trace-score">0.0000</span>
+            </div>
+            <div class="formula-row">
+              <span class="formula-label">Allocation Decision</span>
+              <span class="formula-val mono" id="trace-allocation">--</span>
+            </div>
+          </div>
+
+          <div class="trace-features-header">
+            <span>Top Feature Contributions</span>
+            <span class="mono muted" id="trace-market-meta">--</span>
+          </div>
+          <div class="trace-features-list" id="trace-features-list">
+            <div class="empty-cell">No decision traces available.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

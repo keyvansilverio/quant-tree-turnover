@@ -1,0 +1,78 @@
+mode: paper
+
+engine:
+  initial_capital: 10000.0
+  evals_per_hour: 120
+  fee_rate: 0.015
+  fixed_fee: 0.0
+  settlement_delay_sec: 5.0
+  min_tau_hours: 0.002777777777777778
+  min_edge: 0.015
+  min_score: 0.10
+  max_spread_bps: 450.0
+  min_book_depth_usd: 50.0
+  kelly_fraction: 0.25
+  max_position_pct: 0.15
+  max_asset_exposure_pct: 0.40
+  max_utilization_pct: 0.90
+  max_book_depth_fraction: 0.35
+  max_daily_drawdown_pct: 0.15
+  min_order_usd: 25.0
+
+regimes:
+  low_vol_threshold: 0.0007
+  high_vol_threshold: 0.0018
+  low_vol_kelly_mult: 1.15
+  normal_vol_kelly_mult: 1.00
+  high_vol_kelly_mult: 0.60
+  low_vol_min_edge_mult: 0.90
+  normal_vol_min_edge_mult: 1.00
+  high_vol_min_edge_mult: 1.35
+  low_vol_temperature: 0.95
+  normal_vol_temperature: 1.00
+  high_vol_temperature: 1.30
+
+model:
+  n_estimators: 60
+  learning_rate: 0.08
+  max_depth: 3
+  min_samples_leaf: 25
+  l2_reg: 2.0
+  subsample: 0.85
+  calibration_method: platt
+  regime_blend_weight: 0.65
+  min_regime_samples: 150
+  artifact_path: artifacts/model.json
+
+data:
+  assets:
+    - BTC-USD
+    - ETH-USD
+    - SOL-USD
+  market_durations_sec:
+    - 300
+    - 900
+    - 1800
+  seed: 42
+  train_hours: 48.0
+  backtest_hours: 24.0
+  db_path: data/qtt_state.db
+  decision_trace_path: logs/decision_trace.jsonl
+  feed_mode: simulated
+
+dashboard:
+  host: 127.0.0.1
+  port: 8000
+  app_env: development
+  enable_api_docs: true
+  api_token: ""
+  cors_allowed_origins:
+    - http://127.0.0.1:8000
+    - http://localhost:8000
+  trusted_hosts:
+    - 127.0.0.1
+    - localhost
+    - testserver
+    - dashboard
+  rate_limit_per_minute: 180
+  max_body_bytes: 1048576

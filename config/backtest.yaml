@@ -1,0 +1,15 @@
+mode: backtest
+
+engine:
+  initial_capital: 10000.0
+  evals_per_hour: 120
+  min_edge: 0.015
+  min_score: 0.10
+
+data:
+  seed: 42
+  train_hours: 48.0
+  backtest_hours: 24.0
+  feed_mode: simulated
+  db_path: data/qtt_state.db
+  decision_trace_path: logs/decision_trace.jsonl
